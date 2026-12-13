@@ -2169,6 +2169,9 @@
   text-align: start;
   line-height: 1.45;
   color: var(--ink);
+  background: transparent;
+  border-inline: 0;
+  border-bottom: 0;
 }
 
 .placeRow > span:not(.posterFrame) {
@@ -3579,7 +3582,18 @@
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1120px) {
+  .mast {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .toolBtn,
+  .layers summary {
+    padding: 4px 8px;
+  }
   .fxBtn span,
   .countBadge {
     display: none;

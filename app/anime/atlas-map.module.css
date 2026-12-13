@@ -134,6 +134,34 @@
   stroke-dasharray: 3 2;
 }
 
+/* Personal Pilgrimage Passport Footprint Highlight */
+.land path.prefVisited {
+  fill: color-mix(in srgb, var(--mark) 48%, var(--land)) !important;
+  stroke: color-mix(in srgb, var(--mark) 80%, var(--coast));
+  stroke-width: 1.05;
+}
+
+.land path.prefWant {
+  fill: color-mix(in srgb, var(--gold) 40%, var(--land)) !important;
+  stroke: color-mix(in srgb, var(--gold) 78%, var(--coast));
+}
+
+:global(.dark) .land path.prefVisited {
+  fill: color-mix(in srgb, var(--mark) 55%, var(--land)) !important;
+}
+
+:global(.dark) .land path.prefWant {
+  fill: color-mix(in srgb, var(--gold) 44%, var(--land)) !important;
+}
+
+.visitedRing {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2.1;
+  opacity: 0.95;
+  pointer-events: none;
+}
+
 /* Ghost Boundary Diff Flash when crossing 1945 / 1953 / 1972 territorial shift */
 .ghostFlash {
   fill: rgba(197, 61, 36, 0.14);

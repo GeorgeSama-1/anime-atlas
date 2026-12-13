@@ -92,6 +92,10 @@ type Props = {
   route: [number, number][];
   routeDashed?: boolean;
   walkProgress?: number;
+  showFootprint?: boolean;
+  visitedPrefIndices?: Set<number>;
+  wantPrefIndices?: Set<number>;
+  visitedPlaceIds?: Set<string>;
   locale: AtlasLocale;
 };
 
@@ -154,6 +158,10 @@ export function AnimeAtlasMap({
   route,
   routeDashed = false,
   walkProgress = 0,
+  showFootprint = true,
+  visitedPrefIndices,
+  wantPrefIndices,
+  visitedPlaceIds,
   locale,
   relief,
   labelsVisible,
@@ -697,10 +705,17 @@ export function AnimeAtlasMap({
           ))}
           {shapes.japan.map((d, i) => {
             const isOkinawaUs = i === OKINAWA_INDEX && territory.okinawaUsAdmin;
+            const isVisitedPref =
+              showFootprint && !isQuizActive && Boolean(visitedPrefIndices?.has(i));
+            const isWantPref =
+              showFootprint &&
+              !isQuizActive &&
+              !isVisitedPref &&
+              Boolean(wantPrefIndices?.has(i));
             return (
               <path
                 key={i}
-                className={`${s.prefPath} ${isOkinawaUs ? s.prefUsAdmin : ""}`}
+                className={`${s.prefPath} ${isOkinawaUs ? s.prefUsAdmin : ""} ${isVisitedPref ? s.prefVisited : isWantPref ? s.prefWant : ""}`}
                 vectorEffect="non-scaling-stroke"
                 d={d}
                 onPointerMove={(e) => {
@@ -1162,6 +1177,11 @@ export function AnimeAtlasMap({
                 </>
               )}
               {!isActive && count > 1 && <circle r="11.5" className={s.clusterHalo} />}
+              {showFootprint &&
+                !isActive &&
+                group.some((item) => visitedPlaceIds?.has(item.id)) && (
+                  <circle r={hasStep ? 12 : 10} className={s.visitedRing} />
+                )}
               <g className={s.markerInner}>
                 <circle r={isActive ? 10.5 : hasStep ? 9.5 : 7.5} className={pinClass} />
                 {hasStep ? (

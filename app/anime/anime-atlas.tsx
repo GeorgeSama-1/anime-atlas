@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  Award,
   BookOpen,
+  Bookmark,
   Calendar,
   Camera,
   Check,
@@ -12,6 +14,7 @@ import {
   Compass,
   Copy,
   Crosshair,
+  Download,
   ExternalLink,
   Flame,
   Footprints,
@@ -23,8 +26,10 @@ import {
   Navigation,
   Pause,
   Play,
+  Plus,
   Route,
   Search,
+  Share2,
   Sparkles,
   Star,
   Sun,
@@ -55,6 +60,7 @@ import {
   works as baseWorks,
   type AnimeFormat,
   type BgmArchiveExpansion,
+  type BroadcastSeason,
   type ChronicleEvent,
   type ChronicleWork,
 } from "./chronicle-data";
@@ -111,11 +117,50 @@ import {
   localizeEventText,
   localizePeople,
 } from "./people-i18n";
+import {
+  getServerPassportSnapshot,
+  readPassportSnapshot,
+  setTripStops,
+  subscribePassport,
+  togglePlaceMark,
+  toggleTripStop,
+  toggleWorkMark,
+} from "./passport-store";
+import {
+  buildGoogleMapsTripUrl,
+  buildTripGpx,
+  buildTripKml,
+  computeTripStats,
+  downloadTextFile,
+  formatTripDuration,
+  sanitizeFilename,
+} from "./trip-export";
+import {
+  buildAtlasShareUrl,
+  parseAtlasUrl,
+  syncAtlasUrl,
+  type ParsedAtlasUrl,
+} from "./url-state";
+import {
+  computePrefectureStats,
+  filterAndSortCatalogWorks,
+  getOnThisDayWorks,
+  type CatalogFilterState,
+  type CatalogPreset,
+  type CatalogSortMode,
+} from "./chronicle-insights";
+import { PassportModal, type PassportTab } from "./passport-modal";
+import {
+  CatalogCrossBadges,
+  CatalogInsightsPanel,
+  OnThisDayBanner,
+} from "./catalog-insights";
+import px from "./passport-extras.module.css";
 import s from "./atlas.module.css";
 
 type Mode = "history" | "pilgrimage";
 type RecordView = { kind: "work" | "place" | "catalog"; id: string };
-type CatalogSort = "year" | "score";
+const CUSTOM_TRIP_ROUTE_ID = "__custom_trip__";
 
 const baseTimeline = [...baseEvents].sort(
   (a, b) => a.year - b.year || (a.date ?? "").localeCompare(b.date ?? ""),
@@ -391,7 +436,11 @@ export function AnimeAtlas() {
     () => null,
   );
   const locale: AtlasLocale = storedAtlasLocale ?? "zh";
-  const theme = useSyncExternalStore(subscribeAtlasTheme, readAtlasTheme, () => "light");
+  const theme = useSyncExternalStore(
+    subscribeAtlasTheme,
+    readAtlasTheme,
+    () => "light" as const,
+  );
   useEffect(() => {
     document.documentElement.lang =
       locale === "zh" ? "zh-CN" : locale === "ja" ? "ja" : "en";
@@ -425,7 +474,19 @@ export function AnimeAtlas() {
   const [routeCategoryFilter, setRouteCategoryFilter] = useState<"all" | RouteCategory>("all");
   const [showArcs, setShowArcs] = useState(true);
   const [showCorridors, setShowCorridors] = useState(true);
+  const [showFootprint, setShowFootprint] = useState(true);
   const fxEnabled = useSyncExternalStore(subscribeAtlasFx, readAtlasFxEnabled, () => true);
+  const passport = useSyncExternalStore(
+    subscribePassport,
+    readPassportSnapshot,
+    getServerPassportSnapshot,
+  );
+  const [passportOpen, setPassportOpen] = useState(false);
+  const [passportTab, setPassportTab] = useState<PassportTab>("places");
+  const [sharedTripIds, setSharedTripIds] = useState<string[] | null>(null);
+  const [sharedTripName, setSharedTripName] = useState<string | undefined>(undefined);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [recordLinkCopied, setRecordLinkCopied] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("history");
   const [eventId, setEventId] = useState(firstEvent.id);
   const [decade, setDecade] = useState<number | null>(null);
@@ -446,7 +507,12 @@ export function AnimeAtlas() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [catalogFormat, setCatalogFormat] = useState<"" | AnimeFormat>("");
-  const [catalogSort, setCatalogSort] = useState<CatalogSort>("year");
+  const [catalogGenre, setCatalogGenre] = useState("");
+  const [catalogSeason, setCatalogSeason] = useState<"" | BroadcastSeason>("");
+  const [catalogSourceMat, setCatalogSourceMat] = useState("");
+  const [catalogDecade, setCatalogDecade] = useState<number | null>(null);
+  const [catalogPreset, setCatalogPreset] = useState<CatalogPreset>("all");
+  const [catalogSort, setCatalogSort] = useState<CatalogSortMode>("year");
   const [catalogLimit, setCatalogLimit] = useState(80);
   const [listExtra, setListExtra] = useState(0);
   const [record, setRecord] = useState<RecordView | null>(null);
@@ -492,6 +558,8 @@ export function AnimeAtlas() {
   const searchInput = useRef<HTMLInputElement>(null);
   const layersMenu = useRef<HTMLDetailsElement>(null);
   const indexList = useRef<HTMLDivElement>(null);
+  const urlHydratedRef = useRef(false);
+  const pendingUrlWorkRef = useRef<string | null>(null);
 
   const [bgmArchive, setBgmArchive] = useState<BgmArchiveExpansion | null>(null);
 
@@ -500,6 +568,11 @@ export function AnimeAtlas() {
     void loadBgmArchivePack().then((pack) => {
       if (alive && pack && pack.works.length > 0) {
         setBgmArchive(pack);
+        const pendingWorkId = pendingUrlWorkRef.current;
+        if (pendingWorkId && pack.works.some((w) => w.id === pendingWorkId)) {
+          pendingUrlWorkRef.current = null;
+          setRecord({ kind: "work", id: pendingWorkId });
+        }
       }
     });
     return () => {
@@ -706,10 +779,63 @@ export function AnimeAtlas() {
     [routeCategoryFilter],
   );
 
-  const activeRoute = useMemo(
-    () => pilgrimageRoutes.find((r) => r.id === activeRouteId) ?? pilgrimageRoutes[0],
-    [activeRouteId],
+  const prefSummary = useMemo(
+    () => computePrefectureStats(places, passport.places, passport.trip),
+    [passport.places, passport.trip],
   );
+  const visitedPlaceIds = useMemo(
+    () =>
+      new Set(
+        Object.entries(passport.places)
+          .filter(([, m]) => m === "visited")
+          .map(([id]) => id),
+      ),
+    [passport.places],
+  );
+  const effectiveCustomTripIds = sharedTripIds ?? passport.trip;
+  const customTripRoute = useMemo<PilgrimageRoute | null>(() => {
+    const validStops = effectiveCustomTripIds.filter((id) => placeById.has(id));
+    if (!validStops.length) return null;
+    const stopObjs = validStops.map((id) => placeById.get(id)!);
+    const stats = computeTripStats(stopObjs);
+    const customLabel =
+      (sharedTripIds ? sharedTripName : passport.tripName)?.trim() || "";
+    const kmLabel =
+      stats.totalKm >= 10
+        ? `${stats.totalKm.toFixed(0)} km`
+        : `${stats.totalKm.toFixed(1)} km`;
+    return {
+      id: CUSTOM_TRIP_ROUTE_ID,
+      category: stats.isIntercity ? "transit" : "walk",
+      isIntercity: stats.isIntercity,
+      zh: customLabel || (sharedTripIds ? "分享的自定义行程" : "我的自定义巡礼行程"),
+      ja: customLabel || (sharedTripIds ? "共有されたカスタム行程" : "マイ聖地巡礼ルート"),
+      en: customLabel || (sharedTripIds ? "Shared Custom Trip" : "My Custom Pilgrimage Trip"),
+      themeZh: `自选 ${validStops.length} 处地点 · ${formatTripDuration(stats.estimatedMinutes, "zh")}`,
+      themeJa: `選択した${validStops.length}地点・${formatTripDuration(stats.estimatedMinutes, "ja")}`,
+      themeEn: `${validStops.length} custom stops · ${formatTripDuration(stats.estimatedMinutes, "en")}`,
+      distanceZh: `跨度约 ${kmLabel}`,
+      distanceJa: `約 ${kmLabel}`,
+      distanceEn: `~${kmLabel}`,
+      transitZh: stats.isIntercity
+        ? "多城市自选行程，建议导出 KML/GPX 后配合地图 App 规划铁道与步行衔接"
+        : "同城自选行程，支持导出 GPX/KML 或打开 Google Maps 多点步行导航",
+      transitJa: stats.isIntercity
+        ? "複数都市にまたがるカスタム行程。GPX/KML出力してオフライン地図アプリでの利用が便利です"
+        : "市内カスタム行程。GPX/KML出力やGoogleマップの複数地点案内に対応",
+      transitEn: stats.isIntercity
+        ? "Intercity custom itinerary — export GPX/KML for offline navigation apps."
+        : "Local custom itinerary — export GPX/KML or open multi-stop directions.",
+      stops: validStops,
+    };
+  }, [effectiveCustomTripIds, sharedTripIds, sharedTripName, passport.tripName]);
+
+  const activeRoute = useMemo(() => {
+    if (activeRouteId === CUSTOM_TRIP_ROUTE_ID && customTripRoute) {
+      return customTripRoute;
+    }
+    return pilgrimageRoutes.find((r) => r.id === activeRouteId) ?? pilgrimageRoutes[0];
+  }, [activeRouteId, customTripRoute]);
   const activeRouteStops = useMemo(
     () => activeRoute.stops.flatMap((id) => placeById.get(id) ?? []),
     [activeRoute],
@@ -910,39 +1036,68 @@ export function AnimeAtlas() {
       .slice(0, 14);
   }, [q]);
 
-  const catalogItems = useMemo(() => {
-    const cq = normalize(catalogQuery);
-    let list = works;
-    if (catalogFormat) list = list.filter((w) => w.format === catalogFormat);
-    if (cq) {
-      const scored = list
-        .map((w) => ({ w, rank: scoreWorkSearchMatch(w, cq) }))
-        .filter((x) => x.rank > 0);
-      if (catalogSort === "score") {
-        scored.sort(
-          (a, b) =>
-            Math.floor(b.rank / 100) - Math.floor(a.rank / 100) ||
-            (b.w.score ?? 0) - (a.w.score ?? 0) ||
-            (b.w.bgmVotes ?? 0) - (a.w.bgmVotes ?? 0),
-        );
-      } else {
-        scored.sort(
-          (a, b) =>
-            b.rank - a.rank ||
-            (earliestYear.get(a.w.id) ?? 0) - (earliestYear.get(b.w.id) ?? 0),
-        );
-      }
-      return scored.map((x) => x.w);
-    }
-    if (catalogSort === "score") {
-      return [...list].sort(
-        (a, b) =>
-          (b.score ?? 0) - (a.score ?? 0) ||
-          (earliestYear.get(a.id) ?? 0) - (earliestYear.get(b.id) ?? 0),
-      );
-    }
-    return list;
-  }, [catalogQuery, catalogFormat, catalogSort, works, earliestYear]);
+  const onThisDay = useMemo(
+    () => getOnThisDayWorks(works, timeline, new Date(), 8),
+    [works, timeline],
+  );
+
+  const catalogFilterState = useMemo<CatalogFilterState>(
+    () => ({
+      query: catalogQuery,
+      format: catalogFormat,
+      genre: catalogGenre,
+      season: catalogSeason,
+      sourceMat: catalogSourceMat,
+      decade: catalogDecade,
+      preset: catalogPreset,
+      sort: catalogSort,
+    }),
+    [
+      catalogQuery,
+      catalogFormat,
+      catalogGenre,
+      catalogSeason,
+      catalogSourceMat,
+      catalogDecade,
+      catalogPreset,
+      catalogSort,
+    ],
+  );
+
+  const updateCatalogFilters = useCallback((patch: Partial<CatalogFilterState>) => {
+    if (patch.query !== undefined) setCatalogQuery(patch.query);
+    if (patch.format !== undefined) setCatalogFormat(patch.format);
+    if (patch.genre !== undefined) setCatalogGenre(patch.genre);
+    if (patch.season !== undefined) setCatalogSeason(patch.season);
+    if (patch.sourceMat !== undefined) setCatalogSourceMat(patch.sourceMat);
+    if (patch.decade !== undefined) setCatalogDecade(patch.decade);
+    if (patch.preset !== undefined) setCatalogPreset(patch.preset);
+    if (patch.sort !== undefined) setCatalogSort(patch.sort);
+    setCatalogLimit(80);
+  }, []);
+
+  const resetCatalogFilters = useCallback(() => {
+    setCatalogGenre("");
+    setCatalogSeason("");
+    setCatalogSourceMat("");
+    setCatalogDecade(null);
+    setCatalogPreset("all");
+    setCatalogSort("year");
+    setCatalogLimit(80);
+  }, []);
+
+  const catalogItems = useMemo(
+    () =>
+      filterAndSortCatalogWorks(
+        works,
+        earliestYear,
+        catalogFilterState,
+        passport.works,
+        scoreWorkSearchMatch,
+        normalize,
+      ),
+    [works, earliestYear, catalogFilterState, passport.works],
+  );
 
   const currentWork = record?.kind === "work" ? workById.get(record.id) : undefined;
   const currentPlace = record?.kind === "place" ? placeById.get(record.id) : undefined;
@@ -1408,6 +1563,35 @@ export function AnimeAtlas() {
 
   const startRoute = useCallback(
     (routeId: string) => {
+      if (routeId === CUSTOM_TRIP_ROUTE_ID) {
+        const ids = (sharedTripIds ?? passport.trip).filter((id) => placeById.has(id));
+        const stops = ids.map((id) => placeById.get(id)!);
+        if (!stops.length) return;
+        const stats = computeTripStats(stops);
+        setMode("pilgrimage");
+        setCreatorId(null);
+        setStoryId(null);
+        setQuizActive(false);
+        setPanelHidden(false);
+        setRegionFilter("");
+        setCity("");
+        setWorkFilter("");
+        setActiveRouteId(CUSTOM_TRIP_ROUTE_ID);
+        setWalking(true);
+        setShowStages(true);
+        setShowCreation(true);
+        setShowCulture(true);
+        setMobilePanel(false);
+        setRecord(null);
+        setPassportOpen(false);
+        setPlaying(false);
+        if (indexList.current) indexList.current.scrollTop = 0;
+        setPlaceId(stops[0].id);
+        center(stops[0], stats.isIntercity ? 7.6 : 13.4);
+        return;
+      }
+      setSharedTripIds(null);
+      setSharedTripName(undefined);
       const target =
         pilgrimageRoutes.find((r) => r.id === routeId) ?? pilgrimageRoutes[0];
       const stops = target.stops.flatMap((id) => placeById.get(id) ?? []);
@@ -1439,7 +1623,7 @@ export function AnimeAtlas() {
             : 13.4,
       );
     },
-    [center],
+    [center, passport.trip, sharedTripIds],
   );
 
   const startWalk = useCallback(() => {
@@ -1516,6 +1700,239 @@ export function AnimeAtlas() {
       setCopiedPlaceId((cur) => (cur === place.id ? null : cur));
     }, 1800);
   }, []);
+
+  const currentUrlState = useMemo<ParsedAtlasUrl>(() => {
+    if (passportOpen) {
+      return { passport: passportTab };
+    }
+    if (record?.kind === "catalog") {
+      return { catalog: true };
+    }
+    if (record?.kind === "work") {
+      return { work: record.id, ...(isHistory ? {} : { mode: "pilgrimage" }) };
+    }
+    if (record?.kind === "place") {
+      return { mode: "pilgrimage", place: record.id };
+    }
+    if (storyId) {
+      return { story: storyId, ...(storyChapterIdx > 0 ? { ch: storyChapterIdx } : {}) };
+    }
+    if (creatorId) {
+      return { creator: creatorId, ...(creatorStopIdx > 0 ? { stop: creatorStopIdx } : {}) };
+    }
+    if (!isHistory && walking) {
+      if (activeRouteId === CUSTOM_TRIP_ROUTE_ID) {
+        const ids = (sharedTripIds ?? passport.trip).filter((id) => placeById.has(id));
+        if (ids.length > 0) {
+          return {
+            mode: "pilgrimage",
+            trip: ids,
+            tripName: sharedTripIds ? sharedTripName : passport.tripName,
+          };
+        }
+      }
+      return {
+        mode: "pilgrimage",
+        route: activeRouteId,
+        ...(placeId ? { place: placeId } : {}),
+      };
+    }
+    if (!isHistory) {
+      return {
+        mode: "pilgrimage",
+        ...(placeId ? { place: placeId } : {}),
+      };
+    }
+    if (active.id !== firstEvent.id) {
+      return { mode: "history", event: active.id, year: active.year };
+    }
+    return {};
+  }, [
+    passportOpen,
+    passportTab,
+    record,
+    isHistory,
+    storyId,
+    storyChapterIdx,
+    creatorId,
+    creatorStopIdx,
+    walking,
+    activeRouteId,
+    sharedTripIds,
+    sharedTripName,
+    passport.trip,
+    passport.tripName,
+    placeId,
+    active.id,
+    active.year,
+  ]);
+
+  const copyShareUrl = useCallback(
+    (override?: ParsedAtlasUrl, key?: string) => {
+      if (typeof window === "undefined") return;
+      const url = buildAtlasShareUrl(
+        window.location.href,
+        override ?? currentUrlState,
+        locale,
+      );
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(url).catch(() => {});
+      }
+      if (key) {
+        setRecordLinkCopied(key);
+        window.setTimeout(() => {
+          setRecordLinkCopied((cur) => (cur === key ? null : cur));
+        }, 1800);
+      } else {
+        setShareCopied(true);
+        window.setTimeout(() => setShareCopied(false), 1800);
+      }
+    },
+    [currentUrlState, locale],
+  );
+
+  // Hydrate initial deep-link state from URL query params once on mount
+  useEffect(() => {
+    if (typeof window === "undefined" || urlHydratedRef.current) return;
+    const parsed = parseAtlasUrl(window.location.search);
+    const hasParams = Object.keys(parsed).length > 0;
+    if (!hasParams) {
+      urlHydratedRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      urlHydratedRef.current = true;
+      if (parsed.passport) {
+        setPassportTab(parsed.passport);
+        setPassportOpen(true);
+        return;
+      }
+      if (parsed.catalog) {
+        setRecord({ kind: "catalog", id: "all" });
+        return;
+      }
+      if (parsed.story && STORY_CHRONICLES.some((st) => st.id === parsed.story)) {
+        const st = STORY_CHRONICLES.find((item) => item.id === parsed.story)!;
+        const ch = Math.max(0, Math.min(st.chapters.length - 1, parsed.ch ?? 0));
+        setStoryId(st.id);
+        setStoryChapterIdx(ch);
+        setPanelHidden(true);
+        const chapter = st.chapters[ch];
+        if (chapter) {
+          setFocus({ lon: chapter.coords[0], lat: chapter.coords[1], zoom: 6.4, key: 1 });
+        }
+        return;
+      }
+      if (parsed.creator && CREATOR_CHRONICLES.some((c) => c.id === parsed.creator)) {
+        const cr = CREATOR_CHRONICLES.find((item) => item.id === parsed.creator)!;
+        const stIdx = Math.max(0, Math.min(cr.stops.length - 1, parsed.stop ?? 0));
+        setCreatorId(cr.id);
+        setCreatorStopIdx(stIdx);
+        setPanelHidden(true);
+        const st = cr.stops[stIdx];
+        if (st) {
+          setFocus({ lon: st.coords[0], lat: st.coords[1], zoom: 6.4, key: 1 });
+        }
+        return;
+      }
+      if (parsed.trip && parsed.trip.length > 0) {
+        const validIds = parsed.trip.filter((id) => placeById.has(id));
+        if (validIds.length > 0) {
+          const firstStop = placeById.get(validIds[0])!;
+          setSharedTripIds(validIds);
+          setSharedTripName(parsed.tripName);
+          setMode("pilgrimage");
+          setActiveRouteId(CUSTOM_TRIP_ROUTE_ID);
+          setWalking(true);
+          setPlaceId(firstStop.id);
+          setFocus({ lon: firstStop.coords[0], lat: firstStop.coords[1], zoom: 9.2, key: 1 });
+          return;
+        }
+      }
+      if (parsed.route) {
+        const target = pilgrimageRoutes.find((r) => r.id === parsed.route);
+        if (target) {
+          const stopId =
+            parsed.place && target.stops.includes(parsed.place)
+              ? parsed.place
+              : target.stops[0];
+          const stopPlace = stopId ? placeById.get(stopId) : undefined;
+          setMode("pilgrimage");
+          setActiveRouteId(target.id);
+          setWalking(true);
+          if (stopPlace) {
+            setPlaceId(stopPlace.id);
+            setFocus({
+              lon: stopPlace.coords[0],
+              lat: stopPlace.coords[1],
+              zoom: target.useUjiPath ? 15.2 : target.isIntercity ? 8.2 : 13.4,
+              key: 1,
+            });
+          }
+          return;
+        }
+      }
+      if (parsed.place) {
+        const pl = placeById.get(parsed.place);
+        if (pl) {
+          setMode("pilgrimage");
+          setPlaceId(pl.id);
+          setFocus({
+            lon: pl.coords[0],
+            lat: pl.coords[1],
+            zoom: pl.precision === "site" ? 15.2 : 11,
+            key: 1,
+          });
+          setRecord({ kind: "place", id: pl.id });
+          return;
+        }
+      }
+      if (parsed.work) {
+        if (parsed.mode === "pilgrimage") setMode("pilgrimage");
+        if (baseWorkById.has(parsed.work)) {
+          const matchedEvent = baseTimeline.find((ev) => ev.work === parsed.work);
+          if (matchedEvent) setEventId(matchedEvent.id);
+          setRecord({ kind: "work", id: parsed.work });
+        } else {
+          pendingUrlWorkRef.current = parsed.work;
+        }
+        return;
+      }
+      if (parsed.mode === "pilgrimage") {
+        setMode("pilgrimage");
+        return;
+      }
+      if (parsed.event) {
+        const ev = baseTimeline.find((item) => item.id === parsed.event);
+        if (ev) {
+          setEventId(ev.id);
+          return;
+        }
+      }
+      if (parsed.year) {
+        const nearest = baseTimeline.reduce(
+          (best, ev) =>
+            Math.abs(ev.year - parsed.year!) < Math.abs(best.year - parsed.year!) ? ev : best,
+          baseTimeline[0],
+        );
+        if (nearest) setEventId(nearest.id);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Sync URL query params cleanly (debounced to avoid Safari replaceState throttling during scrubbing/autoplay)
+  useEffect(() => {
+    if (!urlHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      syncAtlasUrl(currentUrlState);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [currentUrlState]);
 
   // Autoplay loop (supports Chronicle timeline, Story Chronicles, and Master Creator Trajectories)
   useEffect(() => {
@@ -1677,7 +2094,7 @@ export function AnimeAtlas() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (record) return;
+      if (record || passportOpen) return;
       const target = e.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -1751,6 +2168,7 @@ export function AnimeAtlas() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     record,
+    passportOpen,
     quizActive,
     quizGuess,
     quizRevealed,
@@ -2011,6 +2429,7 @@ export function AnimeAtlas() {
                     [t("仅公开可访", "公開施設のみ", "Public only"), publicOnly, setPublicOnly],
                     [t("时空连线", "時空弧線", "Arcs"), showArcs, setShowArcs],
                     [t("新干线", "新幹線", "Shinkansen"), showCorridors, setShowCorridors],
+                    [t("巡礼足迹", "巡礼足跡", "My Footprint"), showFootprint, setShowFootprint],
                   ] as const
                 ).map(([name, value, change]) => (
                   <label key={name} className={s.layerChip}>
@@ -2028,11 +2447,38 @@ export function AnimeAtlas() {
 
           <button
             type="button"
+            className={`${s.toolBtn} ${s.fxBtn}`}
+            aria-pressed={passportOpen}
+            aria-label={t("巡礼护照与行程", "巡礼手帳・マイ行程", "Pilgrimage Passport & Trip")}
+            title={t(
+              "巡礼护照（47 都道府县制霸、观影印章、自定义行程与 GPX/KML 导出）",
+              "聖地巡礼手帳（47都道府県制覇・視聴記録・マイ行程GPX/KML出力）",
+              "Passport (47 prefectures, watch archive, custom trip & GPX/KML)",
+            )}
+            onClick={() => {
+              setPassportTab(!isHistory && passport.trip.length > 0 ? "trip" : "places");
+              setPassportOpen(true);
+            }}
+          >
+            <Award size={13} />
+            <span>{t("护照", "手帳", "Passport")}</span>
+            {(prefSummary.visitedPrefectures > 0 || passport.trip.length > 0) && (
+              <em className={s.countBadge}>
+                {prefSummary.visitedPrefectures > 0
+                  ? `${prefSummary.visitedPrefectures}/47`
+                  : passport.trip.length}
+              </em>
+            )}
+          </button>
+
+          <button
+            type="button"
             className={s.toolBtn}
             aria-label={t("作品目录", "作品目録", "Title catalogue")}
             onClick={() => {
               setCatalogQuery("");
               setCatalogFormat("");
+              resetCatalogFilters();
               setCatalogLimit(80);
               showRecord({ kind: "catalog", id: "all" });
             }}
@@ -2040,6 +2486,24 @@ export function AnimeAtlas() {
             <BookOpen size={13} />
             <span>{t("目录", "目録", "Catalog")}</span>
             <em className={s.countBadge}>{works.length}</em>
+          </button>
+
+          <button
+            type="button"
+            className={`${s.toolBtn} ${s.themeBtn}`}
+            aria-label={
+              shareCopied
+                ? t("已复制当前页面链接", "URLをコピーしました", "Link copied")
+                : t("复制当前视角直达链接", "現在ビューの共有URLをコピー", "Copy deep link")
+            }
+            title={
+              shareCopied
+                ? t("已复制直达链接", "URLコピー済", "Link copied!")
+                : t("复制当前视角直达链接", "共有リンクをコピー", "Share deep link")
+            }
+            onClick={() => copyShareUrl()}
+          >
+            {shareCopied ? <Check size={13} /> : <Share2 size={13} />}
           </button>
 
           {/* Trilingual Segmented Language Switcher (中文 / 日本語 / English) */}
@@ -2151,6 +2615,17 @@ export function AnimeAtlas() {
                 </div>
               </div>
             </details>
+          )}
+
+          {isHistory && (
+            <OnThisDayBanner
+              result={onThisDay}
+              locale={locale}
+              onJumpWork={(work, event) => {
+                if (event) openEvent(event);
+                else showRecord({ kind: "work", id: work.id });
+              }}
+            />
           )}
 
           <div
@@ -2306,6 +2781,19 @@ export function AnimeAtlas() {
                     <BookOpen size={14} />
                     <span>{t("作品详情", "作品詳細", "Details")}</span>
                   </button>
+                  <button
+                    type="button"
+                    className={s.ghostAction}
+                    aria-pressed={passport.works[activeWork.id] === "watched"}
+                    onClick={() => toggleWorkMark(activeWork.id, "watched")}
+                  >
+                    <Check size={13} />
+                    <span>
+                      {passport.works[activeWork.id] === "watched"
+                        ? t("已看", "視聴済", "Watched")
+                        : t("标为已看", "視聴済に", "Mark watched")}
+                    </span>
+                  </button>
                   {activeEventPlace && (
                     <button
                       type="button"
@@ -2426,7 +2914,9 @@ export function AnimeAtlas() {
                     href={
                       activeRoute.useUjiPath
                         ? ujiWalk.directions
-                        : `https://www.google.com/maps/dir/?api=1&destination=${activeWalkStop.coords[1]},${activeWalkStop.coords[0]}&travelmode=${activeRoute.isIntercity ? "transit" : "walking"}`
+                        : activeRoute.id === CUSTOM_TRIP_ROUTE_ID
+                          ? buildGoogleMapsTripUrl(activeRouteStops).url
+                          : `https://www.google.com/maps/dir/?api=1&destination=${activeWalkStop.coords[1]},${activeWalkStop.coords[0]}&travelmode=${activeRoute.isIntercity ? "transit" : "walking"}`
                     }
                     target="_blank"
                     rel="noreferrer"
@@ -2435,7 +2925,9 @@ export function AnimeAtlas() {
                     <span>
                       {activeRoute.useUjiPath
                         ? t("打开步行导航", "徒歩ルート案内", "Walking directions")
-                        : t("地图导航本站", "この地点へ案内", "Navigate here")}
+                        : activeRoute.id === CUSTOM_TRIP_ROUTE_ID
+                          ? t("打开多点导航", "Googleマップ経路", "Multi-stop directions")
+                          : t("地图导航本站", "この地点へ案内", "Navigate here")}
                     </span>
                     <ExternalLink size={12} />
                   </a>
@@ -2446,6 +2938,129 @@ export function AnimeAtlas() {
                   >
                     <BookOpen size={13} />
                     <span>{t("地点详情", "スポット詳細", "Place details")}</span>
+                  </button>
+                </div>
+
+                {sharedTripIds && activeRoute.id === CUSTOM_TRIP_ROUTE_ID && (
+                  <div className={px.sharedTripNotice}>
+                    <span>
+                      {t("正在预览分享行程", "共有された行程を表示中", "Viewing a shared trip")}
+                    </span>
+                    <button
+                      type="button"
+                      className={`${px.miniBtn} ${px.miniBtnPrimary}`}
+                      onClick={() => {
+                        setTripStops(sharedTripIds, sharedTripName);
+                        setSharedTripIds(null);
+                        setSharedTripName(undefined);
+                      }}
+                    >
+                      <Check size={12} />
+                      <span>{t("保存到我的行程", "マイ行程に保存", "Save to My Trip")}</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className={px.stampBar}>
+                  <button
+                    type="button"
+                    className={px.stampBtn}
+                    aria-pressed={passport.places[activeWalkStop.id] === "visited"}
+                    onClick={() => togglePlaceMark(activeWalkStop.id, "visited")}
+                  >
+                    <Check size={12} />
+                    <span>
+                      {passport.places[activeWalkStop.id] === "visited"
+                        ? t("本站已打卡", "巡礼済", "Checked in")
+                        : t("打卡本站", "巡礼スタンプ", "Check in")}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={px.stampBtn}
+                    onClick={() => {
+                      const gpx = buildTripGpx(activeRouteStops, activeRoute[locale], locale);
+                      downloadTextFile(
+                        `${sanitizeFilename(activeRoute[locale])}.gpx`,
+                        gpx,
+                        "application/gpx+xml;charset=utf-8",
+                      );
+                    }}
+                  >
+                    <Download size={12} />
+                    <span>GPX</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={px.stampBtn}
+                    onClick={() => {
+                      const kml = buildTripKml(activeRouteStops, activeRoute[locale], locale);
+                      downloadTextFile(
+                        `${sanitizeFilename(activeRoute[locale])}.kml`,
+                        kml,
+                        "application/vnd.google-earth.kml+xml;charset=utf-8",
+                      );
+                    }}
+                  >
+                    <Download size={12} />
+                    <span>KML</span>
+                  </button>
+                  {activeRoute.id !== CUSTOM_TRIP_ROUTE_ID ? (
+                    <button
+                      type="button"
+                      className={px.stampBtn}
+                      onClick={() => {
+                        setTripStops(activeRoute.stops, activeRoute[locale]);
+                        setPassportTab("trip");
+                        setPassportOpen(true);
+                      }}
+                    >
+                      <Plus size={12} />
+                      <span>{t("自定义此路线", "マイ行程へ複製", "Customize")}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={px.stampBtn}
+                      onClick={() => {
+                        setPassportTab("trip");
+                        setPassportOpen(true);
+                      }}
+                    >
+                      <Route size={12} />
+                      <span>{t("编辑行程", "行程を編集", "Edit trip")}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={px.stampBtn}
+                    onClick={() =>
+                      copyShareUrl(
+                        activeRoute.id === CUSTOM_TRIP_ROUTE_ID
+                          ? {
+                              mode: "pilgrimage",
+                              trip: activeRouteStops.map((st) => st.id),
+                              tripName: activeRoute[locale],
+                            }
+                          : {
+                              mode: "pilgrimage",
+                              route: activeRoute.id,
+                              place: activeWalkStop.id,
+                            },
+                        `route-${activeRoute.id}`,
+                      )
+                    }
+                  >
+                    {recordLinkCopied === `route-${activeRoute.id}` ? (
+                      <Check size={12} />
+                    ) : (
+                      <Share2 size={12} />
+                    )}
+                    <span>
+                      {recordLinkCopied === `route-${activeRoute.id}`
+                        ? t("已复制", "コピー済", "Copied")
+                        : t("分享路线", "共有", "Share")}
+                    </span>
                   </button>
                 </div>
               </>
@@ -2489,6 +3104,18 @@ export function AnimeAtlas() {
                   ))}
                 </div>
                 <div className={s.routePicker} role="group" aria-label={t("精选主题路线", "厳選テーマ別ルート", "Curated routes")}>
+                  {customTripRoute && (
+                    <button
+                      type="button"
+                      className={s.routeChip}
+                      data-cat="walk"
+                      aria-pressed={walking && activeRouteId === CUSTOM_TRIP_ROUTE_ID}
+                      onClick={() => startRoute(CUSTOM_TRIP_ROUTE_ID)}
+                    >
+                      ★ {customTripRoute[locale]} ({customTripRoute.stops.length}
+                      {t("站", "地点", " stops")})
+                    </button>
+                  )}
                   {filteredRoutes.map((rt) => (
                     <button
                       key={rt.id}
@@ -2793,7 +3420,10 @@ export function AnimeAtlas() {
                   ) : (
                     <span className={s.kindDot} data-kind={place.kind} aria-hidden="true" />
                   )}
-                  <strong>{place[locale]}</strong>
+                  <strong>
+                    {place[locale]}
+                    {passport.places[place.id] === "visited" ? " ✓" : passport.places[place.id] === "want" ? " ★" : ""}
+                  </strong>
                   {walking && UJI_STOP_META[place.id] ? (
                     <small className={s.distLabel}>
                       {locale === "zh"
@@ -3459,6 +4089,10 @@ export function AnimeAtlas() {
             route={walking && !isHistory ? activeRoutePath : []}
             routeDashed={Boolean(walking && !isHistory && activeRoute.isIntercity)}
             walkProgress={walkProgress}
+            showFootprint={showFootprint}
+            visitedPrefIndices={prefSummary.visitedPrefIndices}
+            wantPrefIndices={prefSummary.wantPrefIndices}
+            visitedPlaceIds={visitedPlaceIds}
             locale={locale}
           />
 
@@ -3890,19 +4524,16 @@ export function AnimeAtlas() {
                     {fmt ? FORMAT_LABELS[fmt]?.[locale] ?? fmt : t("全部", "すべて", "All")}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  className={s.catalogTab}
-                  aria-pressed={catalogSort === "score"}
-                  onClick={() =>
-                    setCatalogSort((cur) => (cur === "year" ? "score" : "year"))
-                  }
-                >
-                  {catalogSort === "score"
-                    ? t("按评分 ↓", "高評価順 ↓", "Top rated ↓")
-                    : t("按年份 ↑", "年代順 ↑", "By year ↑")}
-                </button>
               </div>
+              <CatalogInsightsPanel
+                works={works}
+                earliestYear={earliestYear}
+                locale={locale}
+                filters={catalogFilterState}
+                workMarks={passport.works}
+                onChangeFilters={updateCatalogFilters}
+                onResetFilters={resetCatalogFilters}
+              />
               {catalogItems.slice(0, catalogLimit).map((work) => (
                 <button
                   type="button"
@@ -3927,6 +4558,12 @@ export function AnimeAtlas() {
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
+                    <CatalogCrossBadges
+                      work={work}
+                      locale={locale}
+                      sort={catalogSort}
+                      mark={passport.works[work.id]}
+                    />
                   </span>
                   <small>
                     {work.score ? `★${work.score.toFixed(1)} · ` : ""}
@@ -4021,6 +4658,52 @@ export function AnimeAtlas() {
                     ) : null;
                   })()}
                 </div>
+              </div>
+
+              {/* Personal Watch Passport Stamps + Deep Link Share */}
+              <div className={px.stampBar}>
+                <button
+                  type="button"
+                  className={px.stampBtn}
+                  aria-pressed={passport.works[currentWork.id] === "watched"}
+                  onClick={() => toggleWorkMark(currentWork.id, "watched")}
+                >
+                  <Check size={13} />
+                  <span>
+                    {passport.works[currentWork.id] === "watched"
+                      ? t("已看过 ✓", "視聴済 ✓", "Watched ✓")
+                      : t("标为已看", "視聴済にする", "Mark Watched")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`${px.stampBtn} ${px.stampBtnGold}`}
+                  aria-pressed={passport.works[currentWork.id] === "plan"}
+                  onClick={() => toggleWorkMark(currentWork.id, "plan")}
+                >
+                  <Bookmark size={13} />
+                  <span>
+                    {passport.works[currentWork.id] === "plan"
+                      ? t("已在想看清单", "見たい登録済", "In Plan to Watch")
+                      : t("加入想看", "見たいに追加", "Plan to Watch")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={px.stampBtn}
+                  onClick={() => copyShareUrl({ work: currentWork.id }, `work-${currentWork.id}`)}
+                >
+                  {recordLinkCopied === `work-${currentWork.id}` ? (
+                    <Check size={13} />
+                  ) : (
+                    <Share2 size={13} />
+                  )}
+                  <span>
+                    {recordLinkCopied === `work-${currentWork.id}`
+                      ? t("已复制作品链接", "リンクをコピー済", "Link Copied")
+                      : t("复制直达链接", "作品リンクをコピー", "Copy Link")}
+                  </span>
+                </button>
               </div>
 
               {/* Multi-Platform Authoritative Ratings & Direct Links (Douban · IMDb · Bangumi · AniList · MAL · TMDB · Wiki) */}
@@ -4541,6 +5224,70 @@ export function AnimeAtlas() {
                 </button>
               </div>
 
+              {/* Pilgrimage Passport Check-in, Wishlist, Custom Trip & Share Link */}
+              <div className={px.stampBar}>
+                <button
+                  type="button"
+                  className={px.stampBtn}
+                  aria-pressed={passport.places[currentPlace.id] === "visited"}
+                  onClick={() => togglePlaceMark(currentPlace.id, "visited")}
+                >
+                  <Check size={13} />
+                  <span>
+                    {passport.places[currentPlace.id] === "visited"
+                      ? t("已巡礼打卡 ✓", "巡礼済 ✓", "Visited ✓")
+                      : t("已巡礼打卡", "巡礼スタンプ", "Mark Visited")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`${px.stampBtn} ${px.stampBtnGold}`}
+                  aria-pressed={passport.places[currentPlace.id] === "want"}
+                  onClick={() => togglePlaceMark(currentPlace.id, "want")}
+                >
+                  <Bookmark size={13} />
+                  <span>
+                    {passport.places[currentPlace.id] === "want"
+                      ? t("已标记想去", "行きたい登録済", "Saved to Wishlist")
+                      : t("标记想去", "行きたい", "Want to Visit")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={px.stampBtn}
+                  aria-pressed={passport.trip.includes(currentPlace.id)}
+                  onClick={() => toggleTripStop(currentPlace.id)}
+                >
+                  {passport.trip.includes(currentPlace.id) ? <Check size={13} /> : <Plus size={13} />}
+                  <span>
+                    {passport.trip.includes(currentPlace.id)
+                      ? t("已在我的行程", "マイ行程登録済", "In My Trip")
+                      : t("加入我的行程", "マイ行程に追加", "Add to My Trip")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={px.stampBtn}
+                  onClick={() =>
+                    copyShareUrl(
+                      { mode: "pilgrimage", place: currentPlace.id },
+                      `place-${currentPlace.id}`,
+                    )
+                  }
+                >
+                  {recordLinkCopied === `place-${currentPlace.id}` ? (
+                    <Check size={13} />
+                  ) : (
+                    <Share2 size={13} />
+                  )}
+                  <span>
+                    {recordLinkCopied === `place-${currentPlace.id}`
+                      ? t("已复制链接", "コピー済", "Link Copied")
+                      : t("复制地点链接", "地点リンク共有", "Share Place")}
+                  </span>
+                </button>
+              </div>
+
               {/* Real-World Pilgrimage Photo Gallery */}
               <PlaceGallery
                 key={`drawer-${currentPlace.id}`}
@@ -5055,6 +5802,53 @@ export function AnimeAtlas() {
           );
         })()}
       </dialog>
+
+      {passportOpen && (
+        <PassportModal
+          open={passportOpen}
+          tab={passportTab}
+          onTabChange={setPassportTab}
+          onClose={() => setPassportOpen(false)}
+          locale={locale}
+          theme={theme}
+          passport={passport}
+          places={places}
+          works={works}
+          earliestYear={earliestYear}
+          routes={pilgrimageRoutes}
+          onSelectPlace={(pl) => {
+            setPassportOpen(false);
+            setMode("pilgrimage");
+            openPlace(pl, true);
+          }}
+          onSelectWork={(wid) => {
+            setPassportOpen(false);
+            showRecord({ kind: "work", id: wid });
+          }}
+          onSelectStudio={(studio) => {
+            setPassportOpen(false);
+            applyStudioFilter(studio);
+          }}
+          onSelectPrefecture={(regionKey, sample) => {
+            setPassportOpen(false);
+            setMode("pilgrimage");
+            setWalking(false);
+            setWorkFilter("");
+            setRegionFilter(regionKey);
+            setCity(sample?.cityEn ?? "");
+            setMobilePanel(true);
+            if (sample) {
+              setPlaceId(sample.id);
+              center(sample, 10.2);
+            }
+          }}
+          onPreviewCustomTrip={() => {
+            setSharedTripIds(null);
+            setSharedTripName(undefined);
+            startRoute(CUSTOM_TRIP_ROUTE_ID);
+          }}
+        />
+      )}
     </article>
   );
 }
