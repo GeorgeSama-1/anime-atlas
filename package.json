@@ -1,0 +1,67 @@
+{
+  "name": "anime-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive Japanese anime & manga chronology (1917–2026) and real-world pilgrimage atlas — trilingual (中文 / 日本語 / English), pure static frontend.",
+  "license": "MIT",
+  "author": "George Hu <https://geohu.com>",
+  "homepage": "https://geohu.com/anime",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GeorgeSama-1/anime-atlas.git"
+  },
+  "keywords": [
+    "anime",
+    "manga",
+    "pilgrimage",
+    "seichi-junrei",
+    "japan-map",
+    "chronicle",
+    "nextjs",
+    "react",
+    "typescript"
+  ],
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "test:run": "vitest run"
+  },
+  "dependencies": {
+    "lucide-react": "^0.577.0",
+    "next": "16.4.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "^10.13.0",
+    "eslint-config-next": "16.4.6",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "eslint-plugin-react": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-jsx-a11y": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-import": {
+      "eslint": "$eslint"
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

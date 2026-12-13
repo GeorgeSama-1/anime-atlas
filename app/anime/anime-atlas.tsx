@@ -1,0 +1,5160 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  BookOpen,
+  Calendar,
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Compass,
+  Copy,
+  Crosshair,
+  ExternalLink,
+  Flame,
+  Footprints,
+  Info,
+  Layers,
+  ListFilter,
+  MapPin,
+  Moon,
+  Navigation,
+  Pause,
+  Play,
+  Route,
+  Search,
+  Sparkles,
+  Star,
+  Sun,
+  TrainFront,
+  Volume2,
+  X,
+} from "lucide-react";
+import {
+  readAtlasFxEnabled,
+  subscribeAtlasFx,
+  writeAtlasFxEnabled,
+} from "./fx-store";
+import {
+  readAtlasTheme,
+  subscribeAtlasTheme,
+  writeAtlasTheme,
+} from "./theme-store";
+import {
+  AnimeAtlasMap,
+  type MapArc,
+  type MapCallout,
+  type MapFocus,
+  type MapMarker,
+} from "./atlas-map";
+import {
+  events as baseEvents,
+  loadBgmArchivePack,
+  works as baseWorks,
+  type AnimeFormat,
+  type BgmArchiveExpansion,
+  type ChronicleEvent,
+  type ChronicleWork,
+} from "./chronicle-data";
+import {
+  places,
+  pilgrimageRoutes,
+  ujiWalk,
+  PLACE_KIND_LABELS,
+  RELATION_LABELS,
+  ROUTE_CATEGORY_LABELS,
+  type AnimePlace,
+  type PilgrimageRoute,
+  type PlaceKind,
+  type PlaceWorkRelation,
+  type RouteCategory,
+} from "./place-data";
+import {
+  ANIME_ERAS,
+  DECADE_COLORS,
+  FORMAT_LABELS,
+  GENRE_LABELS,
+  QUICK_SEARCH_CHIPS,
+  SEASON_LABELS,
+  SOURCE_MATERIAL_LABELS,
+  UJI_STOP_META,
+  formatBroadcastSpan,
+  formatJapaneseEraYear,
+  getAnimeEra,
+  getEraPhaseIndex,
+  getEraSeal,
+  type AtlasLocale,
+} from "./era-meta";
+import { localizeStudio, studioSearchTokens } from "./studio-names";
+import { CREATOR_CHRONICLES } from "./creator-chronicles";
+import { getStorySeal, STORY_CHRONICLES } from "./story-chronicles";
+import { getTerritorySnapshot } from "./japan-geo-history";
+import {
+  ANIME_QUIZ_DECK,
+  getQuizRank,
+  haversineKm,
+  scoreFromDistanceKm,
+} from "./quiz-data";
+import { WorkPoster } from "./work-poster";
+import { PlaceGallery } from "./place-gallery";
+import { getCommonsFileUrl, getPlacePhotos, type PlacePhoto } from "./place-photos";
+import {
+  readAtlasLocaleSnapshot,
+  subscribeAtlasLocale,
+  writeAtlasLocale,
+} from "./locale-sync";
+import {
+  localizeCast,
+  localizeDbHonor,
+  localizeEventText,
+  localizePeople,
+} from "./people-i18n";
+import s from "./atlas.module.css";
+
+type Mode = "history" | "pilgrimage";
+type RecordView = { kind: "work" | "place" | "catalog"; id: string };
+type CatalogSort = "year" | "score";
+
+const baseTimeline = [...baseEvents].sort(
+  (a, b) => a.year - b.year || (a.date ?? "").localeCompare(b.date ?? ""),
+);
+const baseEarliestYear = new Map(
+  [...baseTimeline].reverse().map((event) => [event.work, event.year]),
+);
+const baseWorkById = new Map(baseWorks.map((work) => [work.id, work]));
+const placeById = new Map(places.map((place) => [place.id, place]));
+const firstEvent =
+  baseTimeline.find((event) => event.work === "atom" && event.year === 1963) ??
+  baseTimeline[0];
+
+const precisionRank = { site: 3, district: 2, city: 1 } as const;
+const workPrimaryPlace = new Map<string, string>();
+{
+  const bestScore = new Map<string, number>();
+  for (const place of places) {
+    for (const wid of place.workIds) {
+      const rel = place.relations?.find((r) => r.workId === wid);
+      const relBoost =
+        rel?.relation === "on_screen" || rel?.relation === "production"
+          ? 20
+          : rel?.relation === "stage_model" || rel?.relation === "location_scout"
+            ? 14
+            : 8;
+      const sc = relBoost + precisionRank[place.precision] * 3 + (place.public ? 1 : 0);
+      if (sc > (bestScore.get(wid) ?? -1)) {
+        bestScore.set(wid, sc);
+        workPrimaryPlace.set(wid, place.id);
+      }
+    }
+  }
+}
+
+const normalize = (str: string) => str.normalize("NFKC").toLocaleLowerCase().trim();
+const lookupText = (values: (string | undefined)[], query: string) =>
+  values.some((name) => name && normalize(name).includes(query));
+
+function scoreWorkSearchMatch(work: ChronicleWork, q: string): number {
+  if (!q) return 0;
+  const zh = normalize(work.zh);
+  const ja = normalize(work.ja);
+  const en = normalize(work.en);
+
+  let tier = 0;
+  if (zh === q || ja === q || en === q) {
+    tier = 1000;
+  } else if (zh.startsWith(q) || ja.startsWith(q) || en.startsWith(q)) {
+    tier = 650;
+  } else if (zh.includes(q) || ja.includes(q) || en.includes(q)) {
+    tier = 380;
+  } else if (
+    lookupText([...studioSearchTokens(work.studio), work.director, work.orig], q)
+  ) {
+    tier = 200;
+  } else {
+    const genreText = (work.genres ?? [])
+      .flatMap((g) => [g, GENRE_LABELS[g]?.zh, GENRE_LABELS[g]?.ja])
+      .filter(Boolean);
+    if (lookupText([...(work.tags ?? []), ...genreText, work.premiere], q)) {
+      tier = 110;
+    } else if (q.length >= 2 && work.summaryZh && normalize(work.summaryZh).includes(q)) {
+      tier = 40;
+    }
+  }
+  if (!tier) return 0;
+  const ratingBonus = (work.score ?? 0) * 6;
+  const voteBonus = Math.min(28, Math.log10((work.bgmVotes ?? 0) + 1) * 7);
+  return tier + ratingBonus + voteBonus;
+}
+
+function pickEventText(
+  zh: string,
+  ja: string | undefined,
+  en: string,
+  locale: AtlasLocale,
+): string {
+  return localizeEventText(zh, ja, en, locale);
+}
+
+function placeCity(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.cityZh : locale === "ja" ? place.cityJa : place.cityEn;
+}
+
+function placeRegion(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.regionZh : locale === "ja" ? place.regionJa : place.regionEn;
+}
+
+function placeMajorRegionKey(place: AnimePlace): string {
+  return place.regionEn.split("·")[0].trim();
+}
+
+const JAPAN_REGIONS: readonly { key: string; zh: string; ja: string; en: string }[] = [
+  { key: "Hokkaido", zh: "北海道", ja: "北海道", en: "Hokkaido" },
+  { key: "Tohoku", zh: "东北", ja: "東北", en: "Tohoku" },
+  { key: "Kanto", zh: "关东", ja: "関東", en: "Kanto" },
+  { key: "Chubu", zh: "中部", ja: "中部", en: "Chubu" },
+  { key: "Kansai", zh: "关西", ja: "関西", en: "Kansai" },
+  { key: "Chugoku", zh: "中国地区", ja: "中国地方", en: "Chugoku" },
+  { key: "Shikoku", zh: "四国", ja: "四国", en: "Shikoku" },
+  { key: "Kyushu", zh: "九州", ja: "九州", en: "Kyushu" },
+  { key: "Okinawa", zh: "冲绳", ja: "沖縄", en: "Okinawa" },
+];
+
+function placeDetail(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.detailZh : locale === "ja" ? place.detailJa : place.detailEn;
+}
+
+function placeAccess(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.accessZh : locale === "ja" ? place.accessJa : place.accessEn;
+}
+
+function placeDuration(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.durationZh : locale === "ja" ? place.durationJa : place.durationEn;
+}
+
+function placeSeason(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.seasonZh : locale === "ja" ? place.seasonJa : place.seasonEn;
+}
+
+function placeSceneNote(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.sceneNoteZh : locale === "ja" ? place.sceneNoteJa : place.sceneNoteEn;
+}
+
+function placeProductionNote(place: AnimePlace, locale: AtlasLocale): string {
+  return (
+    (locale === "zh"
+      ? place.productionNoteZh
+      : locale === "ja"
+        ? place.productionNoteJa
+        : place.productionNoteEn) ?? ""
+  );
+}
+
+function placeHistoryNote(place: AnimePlace, locale: AtlasLocale): string {
+  return (
+    (locale === "zh"
+      ? place.historyNoteZh
+      : locale === "ja"
+        ? place.historyNoteJa
+        : place.historyNoteEn) ?? ""
+  );
+}
+
+function getPlaceRelationForWork(
+  place: AnimePlace,
+  workId: string,
+): PlaceWorkRelation | undefined {
+  return place.relations?.find((r) => r.workId === workId);
+}
+
+function relationNote(rel: PlaceWorkRelation, locale: AtlasLocale): string {
+  return locale === "zh" ? rel.noteZh : locale === "ja" ? rel.noteJa : rel.noteEn;
+}
+
+function routeTheme(route: PilgrimageRoute, locale: AtlasLocale): string {
+  return locale === "zh" ? route.themeZh : locale === "ja" ? route.themeJa : route.themeEn;
+}
+
+function routeTransit(route: PilgrimageRoute, locale: AtlasLocale): string {
+  return locale === "zh" ? route.transitZh : locale === "ja" ? route.transitJa : route.transitEn;
+}
+
+function placeTips(place: AnimePlace, locale: AtlasLocale): string {
+  return locale === "zh" ? place.tipsZh : locale === "ja" ? place.tipsJa : place.tipsEn;
+}
+
+function placeSpots(place: AnimePlace, locale: AtlasLocale): string[] {
+  return (
+    (locale === "zh"
+      ? place.spotsZh
+      : locale === "ja"
+        ? place.spotsJa
+        : place.spotsEn) ?? []
+  );
+}
+
+function formatDistanceLabel(km: number, locale: AtlasLocale): string {
+  if (km < 1) {
+    const meters = Math.max(50, Math.round((km * 1000) / 50) * 50);
+    return locale === "zh"
+      ? `约 ${meters} 米`
+      : locale === "ja"
+        ? `約${meters}m`
+        : `~${meters} m`;
+  }
+  const value = km < 10 ? km.toFixed(1) : String(Math.round(km));
+  return locale === "zh"
+    ? `${value} 公里`
+    : locale === "ja"
+      ? `${value}km`
+      : `${value} km`;
+}
+
+function formatVotes(votes: number | undefined, locale: AtlasLocale): string {
+  if (!votes || votes <= 0) return "";
+  if (locale === "zh") {
+    if (votes >= 10000) return `${(votes / 10000).toFixed(1)} 万人评`;
+    return `${votes} 人评`;
+  }
+  if (locale === "ja") {
+    if (votes >= 10000) return `${(votes / 10000).toFixed(1)}万件`;
+    return `${votes}件`;
+  }
+  if (votes >= 1_000_000) return `${(votes / 1_000_000).toFixed(2)}M votes`;
+  if (votes >= 1_000) return `${(votes / 1_000).toFixed(1)}K votes`;
+  return `${votes} votes`;
+}
+
+function formatRouteDistance(route: PilgrimageRoute, locale: AtlasLocale): string {
+  return locale === "zh"
+    ? route.distanceZh
+    : locale === "ja"
+      ? route.distanceJa
+      : route.distanceEn;
+}
+
+function parseYearNumber(dateStr?: string): number | null {
+  if (!dateStr) return null;
+  const n = Number(dateStr.slice(0, 4));
+  return Number.isFinite(n) ? n : null;
+}
+
+function isWorkAiringInYear(
+  work: ChronicleWork | undefined,
+  year: number,
+  earliestYearMap: Map<string, number>,
+): boolean {
+  if (!work) return false;
+  const startY = parseYearNumber(work.premiere) ?? earliestYearMap.get(work.id) ?? 0;
+  if (!startY) return false;
+  if (work.status === "RELEASING") return year >= startY;
+  const endY = parseYearNumber(work.endDate) ?? startY;
+  return year >= startY && year <= endY;
+}
+
+function formatRuntimeSpec(work: ChronicleWork, locale: AtlasLocale): string {
+  const parts: string[] = [];
+  if (work.eps && work.eps > 1) {
+    parts.push(
+      locale === "zh"
+        ? `${work.eps} 集`
+        : locale === "ja"
+          ? `全${work.eps}話`
+          : `${work.eps} eps`,
+    );
+  } else if (work.format === "Movie") {
+    parts.push(locale === "zh" ? "剧场版" : locale === "ja" ? "劇場長編" : "Feature");
+  }
+  if (work.dur) {
+    parts.push(
+      work.eps && work.eps > 1
+        ? locale === "zh"
+          ? `${work.dur} 分钟/集`
+          : locale === "ja"
+            ? `${work.dur}分/話`
+            : `${work.dur} min/ep`
+        : locale === "zh"
+          ? `${work.dur} 分钟`
+          : locale === "ja"
+            ? `${work.dur}分`
+            : `${work.dur} min`,
+    );
+  }
+  return parts.join(" · ");
+}
+
+export function AnimeAtlas() {
+  const storedAtlasLocale = useSyncExternalStore(
+    subscribeAtlasLocale,
+    readAtlasLocaleSnapshot,
+    () => null,
+  );
+  const locale: AtlasLocale = storedAtlasLocale ?? "zh";
+  const theme = useSyncExternalStore(subscribeAtlasTheme, readAtlasTheme, () => "light");
+  useEffect(() => {
+    document.documentElement.lang =
+      locale === "zh" ? "zh-CN" : locale === "ja" ? "ja" : "en";
+    document.title =
+      locale === "zh"
+        ? "动漫志 · Anime Atlas"
+        : locale === "ja"
+          ? "アニメ誌 · Anime Atlas"
+          : "Anime Atlas";
+  }, [locale]);
+  const t = useCallback(
+    (zhText: string, jaText: string, enText: string) =>
+      locale === "zh" ? zhText : locale === "ja" ? jaText : enText,
+    [locale],
+  );
+  const selectLocale = useCallback((next: AtlasLocale) => {
+    writeAtlasLocale(next);
+  }, []);
+
+  const [panelHidden, setPanelHidden] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [narrating, setNarrating] = useState(false);
+  const [relief, setRelief] = useState(true);
+  const [labels, setLabels] = useState(true);
+  const [showStages, setShowStages] = useState(true);
+  const [showCreation, setShowCreation] = useState(true);
+  const [showCulture, setShowCulture] = useState(true);
+  const [publicOnly, setPublicOnly] = useState(false);
+  const [placeKindFilter, setPlaceKindFilter] = useState<"all" | PlaceKind>("all");
+  const [routeCategoryFilter, setRouteCategoryFilter] = useState<"all" | RouteCategory>("all");
+  const [showArcs, setShowArcs] = useState(true);
+  const [showCorridors, setShowCorridors] = useState(true);
+  const fxEnabled = useSyncExternalStore(subscribeAtlasFx, readAtlasFxEnabled, () => true);
+  const [mode, setMode] = useState<Mode>("history");
+  const [eventId, setEventId] = useState(firstEvent.id);
+  const [decade, setDecade] = useState<number | null>(null);
+  const [formatFilter, setFormatFilter] = useState<"" | AnimeFormat>("");
+  const [studioFilter, setStudioFilter] = useState("");
+  const [airingOnly, setAiringOnly] = useState(false);
+  const [crop, setCrop] = useState<[number, number] | null>(null);
+  const [regionFilter, setRegionFilter] = useState("");
+  const [city, setCity] = useState("");
+  const [historyCity, setHistoryCity] = useState("");
+  const [workFilter, setWorkFilter] = useState("");
+  const [placeId, setPlaceId] = useState<string | null>(null);
+  const [copiedPlaceId, setCopiedPlaceId] = useState<string | null>(null);
+  const [walking, setWalking] = useState(false);
+  const [activeRouteId, setActiveRouteId] = useState<string>("uji");
+  const [playing, setPlaying] = useState(false);
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogFormat, setCatalogFormat] = useState<"" | AnimeFormat>("");
+  const [catalogSort, setCatalogSort] = useState<CatalogSort>("year");
+  const [catalogLimit, setCatalogLimit] = useState(80);
+  const [listExtra, setListExtra] = useState(0);
+  const [record, setRecord] = useState<RecordView | null>(null);
+  const [lightboxWork, setLightboxWork] = useState<ChronicleWork | null>(null);
+  const [photoLightbox, setPhotoLightbox] = useState<{
+    photos: PlacePhoto[];
+    index: number;
+    place: AnimePlace;
+  } | null>(null);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
+
+  // Landmark Story Chronicle Mode (史诗专题 · 歴史特集)
+  const [storyId, setStoryId] = useState<string | null>(null);
+  const [storyChapterIdx, setStoryChapterIdx] = useState(0);
+
+  // Master Creator Trajectory Mode (点人溯作 · 巨匠の軌跡)
+  const [creatorId, setCreatorId] = useState<string | null>(null);
+  const [creatorStopIdx, setCreatorStopIdx] = useState(0);
+
+  // Anime Geography Pinpoint Quiz Mode (舆图小试 · 地図クイズ)
+  const [quizActive, setQuizActive] = useState(false);
+  const [quizRound, setQuizRound] = useState(0);
+  const [quizGuess, setQuizGuess] = useState<[number, number] | null>(null);
+  const [quizRevealed, setQuizRevealed] = useState(false);
+  const [quizScore, setQuizScore] = useState(0);
+  const [quizLastKm, setQuizLastKm] = useState<number | null>(null);
+  const [quizLastPts, setQuizLastPts] = useState(0);
+  const [quizDone, setQuizDone] = useState(false);
+
+  const [lastMappedCoords, setLastMappedCoords] = useState<[number, number] | null>(
+    firstEvent.place ? placeById.get(firstEvent.place)?.coords ?? null : null,
+  );
+  const [flightCoords, setFlightCoords] = useState<{
+    from: [number, number];
+    to: [number, number];
+    key: number;
+  } | null>(null);
+
+  const dialog = useRef<HTMLDialogElement>(null);
+  const lightboxDialog = useRef<HTMLDialogElement>(null);
+  const photoLightboxDialog = useRef<HTMLDialogElement>(null);
+  const searchBox = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const layersMenu = useRef<HTMLDetailsElement>(null);
+  const indexList = useRef<HTMLDivElement>(null);
+
+  const [bgmArchive, setBgmArchive] = useState<BgmArchiveExpansion | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void loadBgmArchivePack().then((pack) => {
+      if (alive && pack && pack.works.length > 0) {
+        setBgmArchive(pack);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const works = useMemo(
+    () => (bgmArchive ? [...baseWorks, ...bgmArchive.works] : baseWorks),
+    [bgmArchive],
+  );
+  const timeline = useMemo(() => {
+    const attach = (ev: ChronicleEvent): ChronicleEvent =>
+      ev.place ? ev : workPrimaryPlace.has(ev.work) ? { ...ev, place: workPrimaryPlace.get(ev.work) } : ev;
+    const baseAttached = baseEvents.map(attach);
+    if (!bgmArchive) {
+      return baseAttached.sort(
+        (a, b) => a.year - b.year || (a.date ?? "").localeCompare(b.date ?? ""),
+      );
+    }
+    return [...baseAttached, ...bgmArchive.events.map(attach)].sort(
+      (a, b) => a.year - b.year || (a.date ?? "").localeCompare(b.date ?? ""),
+    );
+  }, [bgmArchive]);
+  const mappedTimeline = useMemo(
+    () => timeline.filter((e) => e.place && placeById.has(e.place)),
+    [timeline],
+  );
+  const workById = useMemo(
+    () => (bgmArchive ? new Map(works.map((work) => [work.id, work])) : baseWorkById),
+    [bgmArchive, works],
+  );
+  const earliestYear = useMemo(() => {
+    if (!bgmArchive) return baseEarliestYear;
+    const map = new Map<string, number>(baseEarliestYear);
+    for (const ev of bgmArchive.events) {
+      if (!map.has(ev.work) || ev.year < (map.get(ev.work) ?? 9999)) {
+        map.set(ev.work, ev.year);
+      }
+    }
+    return map;
+  }, [bgmArchive]);
+  const placeFirstYear = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const place of places) {
+      const ys: number[] = [];
+      for (const id of place.workIds) {
+        const y = earliestYear.get(id);
+        if (y !== undefined) ys.push(y);
+      }
+      for (const rel of place.relations ?? []) {
+        if (rel.year) ys.push(rel.year);
+      }
+      if (ys.length) map.set(place.id, Math.min(...ys));
+    }
+    return map;
+  }, [earliestYear]);
+
+  const filteredBaseEvents = useMemo(() => {
+    let list = timeline;
+    if (historyCity) {
+      const ids = new Set(
+        places
+          .filter((place) => place.cityEn === historyCity)
+          .flatMap((place) => place.workIds),
+      );
+      list = list.filter((event) => ids.has(event.work));
+    }
+    if (formatFilter) {
+      list = list.filter((event) => workById.get(event.work)?.format === formatFilter);
+    }
+    if (studioFilter) {
+      list = list.filter((event) => workById.get(event.work)?.studio === studioFilter);
+    }
+    return list.length ? list : timeline;
+  }, [historyCity, formatFilter, studioFilter, timeline, workById]);
+
+  const spanEvents = useMemo(() => {
+    if (decade === null) return filteredBaseEvents;
+    const sub = filteredBaseEvents.filter(
+      (event) => Math.floor(event.year / 10) * 10 === decade,
+    );
+    return sub.length ? sub : filteredBaseEvents;
+  }, [decade, filteredBaseEvents]);
+
+  const period = useMemo(() => {
+    if (!crop) return spanEvents;
+    const sub = spanEvents.filter(
+      (event) => event.year >= crop[0] && event.year <= crop[1],
+    );
+    return sub.length ? sub : spanEvents;
+  }, [spanEvents, crop]);
+
+  const activeStory = useMemo(
+    () => (storyId ? STORY_CHRONICLES.find((st) => st.id === storyId) ?? null : null),
+    [storyId],
+  );
+  const activeCreator = useMemo(
+    () => (creatorId ? CREATOR_CHRONICLES.find((c) => c.id === creatorId) ?? null : null),
+    [creatorId],
+  );
+
+  const active = useMemo(
+    () =>
+      period.find((event) => event.id === eventId) ??
+      timeline.find((event) => event.id === eventId) ??
+      period[0] ??
+      firstEvent,
+    [period, eventId, timeline],
+  );
+  const activeWork = workById.get(active.work)!;
+  const activeYear = active.year;
+  const activeId = active.id;
+  const activeStoryChapter = activeStory
+    ? activeStory.chapters[Math.min(storyChapterIdx, activeStory.chapters.length - 1)]
+    : null;
+  const activeCreatorStop = activeCreator
+    ? activeCreator.stops[Math.min(creatorStopIdx, activeCreator.stops.length - 1)]
+    : null;
+
+  // Displayed year syncs with active Story chapter or Creator stop
+  const displayYear = activeStoryChapter
+    ? activeStoryChapter.year
+    : activeCreatorStop
+      ? activeCreatorStop.year
+      : activeYear;
+  const activeEra = getAnimeEra(displayYear);
+  const activePhaseIdx = getEraPhaseIndex(activeEra, displayYear);
+  const activePhase = activeEra.phases[activePhaseIdx] ?? activeEra.phases[0];
+  const territorySnap = getTerritorySnapshot(displayYear);
+  const imperialYear = formatJapaneseEraYear(displayYear, locale);
+  const activeEventPlace = active.place ? placeById.get(active.place) ?? null : null;
+
+  const concurrentAiringEvents = useMemo(() => {
+    const seenW = new Set<string>();
+    const list: ChronicleEvent[] = [];
+    for (const ev of filteredBaseEvents) {
+      if (seenW.has(ev.work)) continue;
+      if (isWorkAiringInYear(workById.get(ev.work), activeYear, earliestYear)) {
+        seenW.add(ev.work);
+        list.push(ev);
+      }
+    }
+    return list;
+  }, [filteredBaseEvents, activeYear, workById, earliestYear]);
+
+  const displayedIndexEvents = airingOnly ? concurrentAiringEvents : period;
+
+  const decades = useMemo(
+    () =>
+      [...new Set(filteredBaseEvents.map((event) => Math.floor(event.year / 10) * 10))],
+    [filteredBaseEvents],
+  );
+
+  const position = Math.max(
+    0,
+    period.findIndex((event) => event.id === active.id),
+  );
+  const indexPosition = Math.max(
+    0,
+    displayedIndexEvents.findIndex((event) => event.id === active.id),
+  );
+  const isHistory = mode === "history";
+  const placeKindCounts = useMemo(() => {
+    const counts = { stage: 0, creation: 0, culture: 0 };
+    for (const pl of places) {
+      if (publicOnly && !pl.public) continue;
+      counts[pl.kind] += 1;
+    }
+    return counts;
+  }, [publicOnly]);
+  const pilgrimagePool = useMemo(
+    () =>
+      places.filter((place) => {
+        if (publicOnly && !place.public) return false;
+        if (placeKindFilter !== "all" && place.kind !== placeKindFilter) return false;
+        if (place.kind === "stage" && !showStages) return false;
+        if (place.kind === "creation" && !showCreation) return false;
+        if (place.kind === "culture" && !showCulture) return false;
+        return true;
+      }),
+    [publicOnly, placeKindFilter, showStages, showCreation, showCulture],
+  );
+  const regionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const pl of pilgrimagePool) {
+      const key = placeMajorRegionKey(pl);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [pilgrimagePool]);
+  const cities = useMemo(() => {
+    const pool = regionFilter
+      ? pilgrimagePool.filter((place) => placeMajorRegionKey(place) === regionFilter)
+      : pilgrimagePool;
+    return [...new Map(pool.map((place) => [place.cityEn, place])).values()];
+  }, [pilgrimagePool, regionFilter]);
+
+  const filteredRoutes = useMemo(
+    () =>
+      routeCategoryFilter === "all"
+        ? pilgrimageRoutes
+        : pilgrimageRoutes.filter((rt) => rt.category === routeCategoryFilter),
+    [routeCategoryFilter],
+  );
+
+  const activeRoute = useMemo(
+    () => pilgrimageRoutes.find((r) => r.id === activeRouteId) ?? pilgrimageRoutes[0],
+    [activeRouteId],
+  );
+  const activeRouteStops = useMemo(
+    () => activeRoute.stops.flatMap((id) => placeById.get(id) ?? []),
+    [activeRoute],
+  );
+  const activeRoutePath = useMemo<[number, number][]>(
+    () =>
+      activeRoute.useUjiPath
+        ? ujiWalk.path
+        : activeRouteStops.map((st) => st.coords),
+    [activeRoute, activeRouteStops],
+  );
+
+  const localPlaces = useMemo(
+    () =>
+      walking
+        ? activeRouteStops
+        : pilgrimagePool.filter(
+            (place) =>
+              (!regionFilter || placeMajorRegionKey(place) === regionFilter) &&
+              (!city || place.cityEn === city) &&
+              (!workFilter || place.workIds.includes(workFilter)),
+          ),
+    [walking, activeRouteStops, pilgrimagePool, regionFilter, city, workFilter],
+  );
+
+  const historicalPlaces = useMemo(
+    () =>
+      places.filter((place) => {
+        if (publicOnly && !place.public) return false;
+        if (place.kind === "creation") return showCreation;
+        if (place.kind === "culture") return showCulture;
+        return showStages;
+      }),
+    [showCreation, showCulture, showStages, publicOnly],
+  );
+  const mappedPlaces = useMemo(
+    () => (isHistory ? historicalPlaces : localPlaces),
+    [isHistory, historicalPlaces, localPlaces],
+  );
+  const markedId = isHistory ? (placeId ?? active.place ?? null) : placeId;
+
+  const walkIndex = activeRouteStops.findIndex((place) => place.id === placeId);
+  const activeWalkStop = walking
+    ? activeRouteStops[Math.max(0, walkIndex)] ?? activeRouteStops[0]
+    : null;
+  const walkProgress =
+    walking && activeRouteStops.length > 1
+      ? Math.max(0, walkIndex) / (activeRouteStops.length - 1)
+      : 0;
+
+  const markers: MapMarker[] = useMemo(
+    () =>
+      mappedPlaces.map((place) => {
+        if (walking && !isHistory) {
+          const idx = activeRouteStops.findIndex((sStop) => sStop.id === place.id);
+          const status =
+            idx === walkIndex
+              ? "current"
+              : idx < walkIndex
+                ? "passed"
+                : "upcoming";
+          return {
+            id: place.id,
+            label: place[locale],
+            city: placeCity(place, locale),
+            kind: place.kind,
+            lon: place.coords[0],
+            lat: place.coords[1],
+            status,
+            stepNumber: idx >= 0 ? idx + 1 : undefined,
+          };
+        }
+
+        const debut = placeFirstYear.get(place.id) ?? 1917;
+        const status =
+          place.id === markedId
+            ? "active"
+            : isHistory && debut > displayYear
+              ? "future"
+              : "unlocked";
+
+        return {
+          id: place.id,
+          label: place[locale],
+          city: placeCity(place, locale),
+          kind: place.kind,
+          lon: place.coords[0],
+          lat: place.coords[1],
+          status,
+        };
+      }),
+    [mappedPlaces, walking, isHistory, activeRouteStops, walkIndex, locale, markedId, displayYear, placeFirstYear],
+  );
+
+  const constellationArcs: MapArc[] = useMemo(() => {
+    if (!isHistory || !showArcs) return [];
+    const unlocked = mappedTimeline.filter((e) => e.year <= displayYear);
+    const hops: { id: string; from: [number, number]; to: [number, number]; active: boolean }[] = [];
+    for (let i = 1; i < unlocked.length; i++) {
+      const fromPlace = placeById.get(unlocked[i - 1].place!);
+      const toPlace = placeById.get(unlocked[i].place!);
+      if (!fromPlace || !toPlace || fromPlace.id === toPlace.id) continue;
+      hops.push({
+        id: `${unlocked[i - 1].id}-${unlocked[i].id}`,
+        from: fromPlace.coords,
+        to: toPlace.coords,
+        active: unlocked[i].id === activeId,
+      });
+    }
+    const recent = hops.slice(-14);
+    if (recent.length > 0 && !recent.some((h) => h.active)) {
+      recent[recent.length - 1].active = true;
+    }
+    return recent;
+  }, [isHistory, showArcs, displayYear, activeId, mappedTimeline]);
+
+  // Universal Search: Stories + Master Creators + 2,310 Works + 63 Places
+  const q = normalize(query);
+  const foundStories = useMemo(() => {
+    if (!q) return [];
+    return STORY_CHRONICLES.filter((st) =>
+      lookupText([st.zh, st.ja, st.en, st.kickerZh, st.kickerJa, st.kickerEn, st.span], q),
+    );
+  }, [q]);
+
+  const foundCreators = useMemo(() => {
+    if (!q) return [];
+    return CREATOR_CHRONICLES.filter((c) =>
+      lookupText([c.zh, c.ja, c.en, c.roleZh, c.roleJa, c.roleEn, ...c.keywords], q),
+    );
+  }, [q]);
+
+  const { foundWorks, foundWorksTotal } = useMemo(() => {
+    if (!q) return { foundWorks: [] as ChronicleWork[], foundWorksTotal: 0 };
+    const scored: { work: ChronicleWork; rank: number }[] = [];
+    const seen = new Set<string>();
+    for (const work of works) {
+      const rank = scoreWorkSearchMatch(work, q);
+      if (rank > 0) {
+        scored.push({ work, rank });
+        seen.add(work.id);
+      }
+    }
+    if (scored.length < 24 && q.length >= 2) {
+      for (const ev of timeline) {
+        if (!seen.has(ev.work) && lookupText([String(ev.year), ev.zh, ev.ja, ev.en], q)) {
+          const w = workById.get(ev.work);
+          if (w) {
+            scored.push({ work: w, rank: 20 + (w.score ?? 0) * 4 });
+            seen.add(ev.work);
+            if (scored.length >= 40) break;
+          }
+        }
+      }
+    }
+    scored.sort(
+      (a, b) =>
+        b.rank - a.rank ||
+        (b.work.bgmVotes ?? 0) - (a.work.bgmVotes ?? 0) ||
+        (b.work.score ?? 0) - (a.work.score ?? 0),
+    );
+    return {
+      foundWorks: scored.slice(0, 24).map((x) => x.work),
+      foundWorksTotal: scored.length,
+    };
+  }, [q, works, timeline, workById]);
+
+  const foundPlaces = useMemo(() => {
+    if (!q) return [];
+    return places
+      .filter((place) =>
+        lookupText(
+          [
+            place.zh,
+            place.ja,
+            place.en,
+            place.cityZh,
+            place.cityJa,
+            place.cityEn,
+            place.regionZh,
+            place.regionJa,
+            place.regionEn,
+            place.detailZh,
+            place.detailJa,
+            place.detailEn,
+            place.sceneNoteZh,
+            place.sceneNoteJa,
+            place.productionNoteZh,
+            place.productionNoteJa,
+            place.historyNoteZh,
+            ...place.spotsZh,
+            ...place.spotsJa,
+            ...place.spotsEn,
+          ],
+          q,
+        ),
+      )
+      .slice(0, 14);
+  }, [q]);
+
+  const catalogItems = useMemo(() => {
+    const cq = normalize(catalogQuery);
+    let list = works;
+    if (catalogFormat) list = list.filter((w) => w.format === catalogFormat);
+    if (cq) {
+      const scored = list
+        .map((w) => ({ w, rank: scoreWorkSearchMatch(w, cq) }))
+        .filter((x) => x.rank > 0);
+      if (catalogSort === "score") {
+        scored.sort(
+          (a, b) =>
+            Math.floor(b.rank / 100) - Math.floor(a.rank / 100) ||
+            (b.w.score ?? 0) - (a.w.score ?? 0) ||
+            (b.w.bgmVotes ?? 0) - (a.w.bgmVotes ?? 0),
+        );
+      } else {
+        scored.sort(
+          (a, b) =>
+            b.rank - a.rank ||
+            (earliestYear.get(a.w.id) ?? 0) - (earliestYear.get(b.w.id) ?? 0),
+        );
+      }
+      return scored.map((x) => x.w);
+    }
+    if (catalogSort === "score") {
+      return [...list].sort(
+        (a, b) =>
+          (b.score ?? 0) - (a.score ?? 0) ||
+          (earliestYear.get(a.id) ?? 0) - (earliestYear.get(b.id) ?? 0),
+      );
+    }
+    return list;
+  }, [catalogQuery, catalogFormat, catalogSort, works, earliestYear]);
+
+  const currentWork = record?.kind === "work" ? workById.get(record.id) : undefined;
+  const currentPlace = record?.kind === "place" ? placeById.get(record.id) : undefined;
+
+  const currentWorkPlaces = useMemo(() => {
+    if (!currentWork) return [];
+    const kindOrder: Record<PlaceKind, number> = { stage: 0, creation: 1, culture: 2 };
+    return places
+      .filter((p) => p.workIds.includes(currentWork.id))
+      .sort(
+        (a, b) =>
+          kindOrder[a.kind] - kindOrder[b.kind] ||
+          precisionRank[b.precision] - precisionRank[a.precision],
+      );
+  }, [currentWork]);
+
+  const currentWorkRoutes = useMemo(() => {
+    if (!currentWorkPlaces.length) return [];
+    const ids = new Set(currentWorkPlaces.map((p) => p.id));
+    return pilgrimageRoutes
+      .map((route) => {
+        const matchedCount = route.stops.filter((sid) => ids.has(sid)).length;
+        return matchedCount > 0 ? { route, matchedCount } : null;
+      })
+      .filter((x): x is { route: PilgrimageRoute; matchedCount: number } => Boolean(x))
+      .sort((a, b) => b.matchedCount - a.matchedCount);
+  }, [currentWorkPlaces]);
+
+  const placeGenealogyByEra = useMemo(() => {
+    if (!currentPlace) return [];
+    const groups = new Map<string, { era: (typeof ANIME_ERAS)[number]; items: ChronicleWork[] }>();
+    const linked = currentPlace.workIds
+      .map((id) => workById.get(id))
+      .filter((w): w is ChronicleWork => Boolean(w))
+      .sort((a, b) => (earliestYear.get(a.id) ?? 0) - (earliestYear.get(b.id) ?? 0));
+    for (const w of linked) {
+      const y = earliestYear.get(w.id) ?? 2000;
+      const e = getAnimeEra(y);
+      if (!groups.has(e.id)) groups.set(e.id, { era: e, items: [] });
+      groups.get(e.id)!.items.push(w);
+    }
+    return [...groups.values()];
+  }, [currentPlace, workById, earliestYear]);
+
+  const currentPlaceRoutes = useMemo(() => {
+    if (!currentPlace) return [];
+    return pilgrimageRoutes
+      .map((route) => {
+        const stopIndex = route.stops.indexOf(currentPlace.id);
+        return stopIndex >= 0 ? { route, stopIndex } : null;
+      })
+      .filter((item): item is { route: PilgrimageRoute; stopIndex: number } => Boolean(item));
+  }, [currentPlace]);
+
+  const nearbyPlaces = useMemo(() => {
+    if (!currentPlace) return [];
+    return places
+      .filter((other) => other.id !== currentPlace.id)
+      .map((other) => ({
+        place: other,
+        km: haversineKm(currentPlace.coords, other.coords),
+      }))
+      .sort((a, b) => a.km - b.km)
+      .slice(0, 4);
+  }, [currentPlace]);
+
+  const from = period[0]?.year ?? 1917;
+  const to = period[period.length - 1]?.year ?? 2026;
+  const yearRange = Math.max(1, to - from);
+  const activePct = ((displayYear - from) / yearRange) * 100;
+
+  const yearHistogram = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const ev of period) {
+      counts.set(ev.year, (counts.get(ev.year) ?? 0) + 1);
+    }
+    const maxCount = Math.max(1, ...counts.values());
+    return [...counts.entries()].map(([year, count]) => ({
+      year,
+      count,
+      height: Math.round(3 + (Math.log1p(count) / Math.log1p(maxCount)) * 9),
+    }));
+  }, [period]);
+
+  const windowRadius = 40 + listExtra;
+  const windowStart =
+    displayedIndexEvents.length > 120
+      ? Math.max(0, indexPosition - windowRadius)
+      : 0;
+  const windowEnd =
+    displayedIndexEvents.length > 120
+      ? Math.min(displayedIndexEvents.length, indexPosition + windowRadius + 1)
+      : displayedIndexEvents.length;
+  const visibleEvents = useMemo(
+    () => displayedIndexEvents.slice(windowStart, windowEnd),
+    [displayedIndexEvents, windowStart, windowEnd],
+  );
+
+  const timelineTicks = useMemo(() => {
+    if (to - from <= 12) return [from, to];
+    const step = to - from > 70 ? 20 : to - from > 30 ? 10 : 5;
+    const list: number[] = [from];
+    const firstRounded = Math.ceil((from + 4) / step) * step;
+    for (let y = firstRounded; y <= to - 4; y += step) list.push(y);
+    list.push(to);
+    return list;
+  }, [from, to]);
+
+  const triggerFlightTo = useCallback(
+    (coords: [number, number]) => {
+      if (
+        lastMappedCoords &&
+        (lastMappedCoords[0] !== coords[0] || lastMappedCoords[1] !== coords[1])
+      ) {
+        setFlightCoords((prev) => ({
+          from: lastMappedCoords,
+          to: coords,
+          key: (prev?.key ?? 0) + 1,
+        }));
+      }
+      setLastMappedCoords(coords);
+    },
+    [lastMappedCoords],
+  );
+
+  const center = useCallback(
+    (place: AnimePlace, zoom = place.precision === "site" ? 15.2 : 11) => {
+      triggerFlightTo(place.coords);
+      setFocus((previous) => ({
+        lon: place.coords[0],
+        lat: place.coords[1],
+        zoom,
+        key: (previous?.key ?? 0) + 1,
+      }));
+    },
+    [triggerFlightTo],
+  );
+
+  const flyToCoords = useCallback(
+    (coords: [number, number], zoom = 6.2) => {
+      triggerFlightTo(coords);
+      setFocus((previous) => ({
+        lon: coords[0],
+        lat: coords[1],
+        zoom,
+        key: (previous?.key ?? 0) + 1,
+      }));
+    },
+    [triggerFlightTo],
+  );
+
+  const overview = useCallback(() => {
+    setFocus((previous) => ({
+      lon: 136.6,
+      lat: 35.4,
+      zoom: 4.12,
+      key: (previous?.key ?? 0) + 1,
+    }));
+  }, []);
+
+  const showRecord = useCallback((value: RecordView) => {
+    setRecord(value);
+    setPlaying(false);
+    setQuery("");
+    setSearchOpen(false);
+  }, []);
+
+  const chooseEvent = useCallback(
+    (event: ChronicleEvent, shouldFocusPlace = false) => {
+      setPlaceId(null);
+      setEventId(event.id);
+      setPlaying(false);
+      const pt = event.place ? placeById.get(event.place) : null;
+      if (pt) {
+        triggerFlightTo(pt.coords);
+        if (shouldFocusPlace) center(pt, 9.2);
+      }
+    },
+    [center, triggerFlightTo],
+  );
+
+  const jumpYear = useCallback(
+    (year: number) => {
+      if (year === active.year) return active;
+      const nearest = period.reduce(
+        (best, event) =>
+          Math.abs(event.year - year) < Math.abs(best.year - year) ? event : best,
+        period[0],
+      );
+      if (nearest) chooseEvent(nearest);
+      return nearest ?? active;
+    },
+    [active, period, chooseEvent],
+  );
+
+  // Open / navigate Landmark Story Chronicles (史诗专题 · 歴史特集)
+  const openStory = useCallback(
+    (id: string, chapterIndex = 0) => {
+      const st = STORY_CHRONICLES.find((item) => item.id === id);
+      if (!st) return;
+      setQuizActive(false);
+      setCreatorId(null);
+      setMode("history");
+      setWalking(false);
+      setStoryId(id);
+      setStoryChapterIdx(chapterIndex);
+      setPanelHidden(true);
+      setSearchOpen(false);
+      setQuery("");
+      setPlaying(false);
+      const ch = st.chapters[chapterIndex] ?? st.chapters[0];
+      if (ch) {
+        flyToCoords(ch.coords, 6.2);
+        const nearest = timeline.reduce(
+          (best, ev) =>
+            Math.abs(ev.year - ch.year) < Math.abs(best.year - ch.year) ? ev : best,
+          timeline[0],
+        );
+        if (nearest) setEventId(nearest.id);
+      }
+    },
+    [flyToCoords, timeline],
+  );
+
+  const selectStoryChapter = useCallback(
+    (idx: number) => {
+      if (!activeStory) return;
+      const clamped = Math.max(0, Math.min(activeStory.chapters.length - 1, idx));
+      setStoryChapterIdx(clamped);
+      const ch = activeStory.chapters[clamped];
+      if (ch) {
+        flyToCoords(ch.coords, 6.6);
+        const nearest = timeline.reduce(
+          (best, ev) =>
+            Math.abs(ev.year - ch.year) < Math.abs(best.year - ch.year) ? ev : best,
+          timeline[0],
+        );
+        if (nearest) setEventId(nearest.id);
+      }
+    },
+    [activeStory, flyToCoords, timeline],
+  );
+
+  // Open / navigate Master Creator Trajectory (点人溯作 · 巨匠の軌跡)
+  const openCreator = useCallback(
+    (id: string, stopIndex = 0) => {
+      const c = CREATOR_CHRONICLES.find((item) => item.id === id);
+      if (!c) return;
+      setQuizActive(false);
+      setStoryId(null);
+      setMode("history");
+      setWalking(false);
+      setCreatorId(id);
+      setCreatorStopIdx(stopIndex);
+      setPanelHidden(true);
+      setSearchOpen(false);
+      setQuery("");
+      setPlaying(false);
+      const st = c.stops[stopIndex] ?? c.stops[0];
+      if (st) {
+        flyToCoords(st.coords, 6.3);
+        const nearest = timeline.reduce(
+          (best, ev) =>
+            Math.abs(ev.year - st.year) < Math.abs(best.year - st.year) ? ev : best,
+          timeline[0],
+        );
+        if (nearest) setEventId(nearest.id);
+      }
+    },
+    [flyToCoords, timeline],
+  );
+
+  const selectCreatorStop = useCallback(
+    (idx: number) => {
+      if (!activeCreator) return;
+      const clamped = Math.max(0, Math.min(activeCreator.stops.length - 1, idx));
+      setCreatorStopIdx(clamped);
+      const st = activeCreator.stops[clamped];
+      if (st) {
+        flyToCoords(st.coords, 6.8);
+        const nearest = timeline.reduce(
+          (best, ev) =>
+            Math.abs(ev.year - st.year) < Math.abs(best.year - st.year) ? ev : best,
+          timeline[0],
+        );
+        if (nearest) setEventId(nearest.id);
+      }
+    },
+    [activeCreator, flyToCoords, timeline],
+  );
+
+  // Quiz handlers (舆图小试 · 地図クイズ)
+  const startQuiz = useCallback(() => {
+    setCreatorId(null);
+    setStoryId(null);
+    setWalking(false);
+    setMode("history");
+    setPlaying(false);
+    setPanelHidden(true);
+    setQuizActive(true);
+    setQuizRound(0);
+    setQuizGuess(null);
+    setQuizRevealed(false);
+    setQuizScore(0);
+    setQuizLastKm(null);
+    setQuizLastPts(0);
+    setQuizDone(false);
+    overview();
+  }, [overview]);
+
+  const confirmQuizGuess = useCallback(() => {
+    if (!quizGuess || quizRevealed) return;
+    const qItem = ANIME_QUIZ_DECK[quizRound];
+    const km = Math.round(haversineKm(quizGuess, qItem.coords));
+    const pts = scoreFromDistanceKm(km);
+    setQuizLastKm(km);
+    setQuizLastPts(pts);
+    setQuizScore((sVal) => sVal + pts);
+    setQuizRevealed(true);
+    flyToCoords(qItem.coords, 5.4);
+  }, [quizGuess, quizRevealed, quizRound, flyToCoords]);
+
+  const nextQuizRound = useCallback(() => {
+    if (quizRound >= ANIME_QUIZ_DECK.length - 1) {
+      setQuizDone(true);
+      overview();
+    } else {
+      setQuizRound((r) => r + 1);
+      setQuizGuess(null);
+      setQuizRevealed(false);
+      setQuizLastKm(null);
+      overview();
+    }
+  }, [quizRound, overview]);
+
+  const applyStudioFilter = useCallback((studio: string) => {
+    setMode("history");
+    setCreatorId(null);
+    setStoryId(null);
+    setQuizActive(false);
+    setPanelHidden(false);
+    setStudioFilter((cur) => (cur === studio ? "" : studio));
+    setDecade(null);
+    setCrop(null);
+    setHistoryCity("");
+    setAiringOnly(false);
+    setListExtra(0);
+    setRecord(null);
+    setPlaying(false);
+    const match = timeline.find((e) => workById.get(e.work)?.studio === studio);
+    if (match) setEventId(match.id);
+    if (indexList.current) indexList.current.scrollTop = 0;
+  }, [timeline, workById]);
+
+  const cropYear = useCallback(
+    (side: "start" | "end", target: number) => {
+      const candidates = spanEvents.filter((event) =>
+        side === "start" ? event.year < to : event.year > from,
+      );
+      if (!candidates.length) return;
+      const year = candidates.reduce((a, b) =>
+        Math.abs(b.year - target) < Math.abs(a.year - target) ? b : a,
+      ).year;
+      const range: [number, number] = side === "start" ? [year, to] : [from, year];
+      setCrop(range);
+      if (activeYear < range[0] || activeYear > range[1]) {
+        const match = spanEvents.find((event) => event.year === year);
+        if (match) chooseEvent(match);
+      }
+      setPlaying(false);
+    },
+    [spanEvents, to, from, activeYear, chooseEvent],
+  );
+
+  const changeMode = useCallback(
+    (next: Mode) => {
+      setCreatorId(null);
+      setStoryId(null);
+      setQuizActive(false);
+      setPanelHidden(false);
+      if (next === mode) return;
+      setMode(next);
+      setMobilePanel(next === "pilgrimage");
+      setPlaceId(null);
+      setWalking(false);
+      setWorkFilter("");
+      setRegionFilter("");
+      setCity("");
+      setQuery("");
+      setSearchOpen(false);
+      setPlaying(false);
+      if (indexList.current) indexList.current.scrollTop = 0;
+      overview();
+    },
+    [mode, overview],
+  );
+
+  const openEvent = useCallback(
+    (event: ChronicleEvent) => {
+      setMode("history");
+      setCreatorId(null);
+      setStoryId(null);
+      setQuizActive(false);
+      setPanelHidden(false);
+      setCrop(null);
+      setDecade(null);
+      setHistoryCity("");
+      setFormatFilter("");
+      setStudioFilter("");
+      setAiringOnly(false);
+      setListExtra(0);
+      chooseEvent(event);
+      setRecord(null);
+      setQuery("");
+      setSearchOpen(false);
+      const point = event.place && placeById.get(event.place);
+      if (point) center(point, 9.2);
+      else overview();
+    },
+    [chooseEvent, center, overview],
+  );
+
+  const openPlace = useCallback(
+    (place: AnimePlace, openDrawer = true) => {
+      if (place.kind === "stage") setShowStages(true);
+      else if (place.kind === "culture") setShowCulture(true);
+      else setShowCreation(true);
+      if (!place.public) setPublicOnly(false);
+      setPlaceId(place.id);
+      center(place);
+      if (openDrawer) showRecord({ kind: "place", id: place.id });
+    },
+    [center, showRecord],
+  );
+
+  const exploreStages = useCallback(
+    (work: ChronicleWork) => {
+      setMode("pilgrimage");
+      setCreatorId(null);
+      setStoryId(null);
+      setQuizActive(false);
+      setPanelHidden(false);
+      setWalking(false);
+      setRegionFilter("");
+      setCity("");
+      setPlaceKindFilter("all");
+      setPublicOnly(false);
+      setWorkFilter(work.id);
+      setShowStages(true);
+      setShowCreation(true);
+      setShowCulture(true);
+      setMobilePanel(true);
+      setRecord(null);
+      if (indexList.current) indexList.current.scrollTop = 0;
+      const point = places.find((place) => place.workIds.includes(work.id));
+      if (point) {
+        setPlaceId(point.id);
+        center(point, 12);
+      }
+    },
+    [center],
+  );
+
+  const startRoute = useCallback(
+    (routeId: string) => {
+      const target =
+        pilgrimageRoutes.find((r) => r.id === routeId) ?? pilgrimageRoutes[0];
+      const stops = target.stops.flatMap((id) => placeById.get(id) ?? []);
+      if (!stops.length) return;
+      setMode("pilgrimage");
+      setCreatorId(null);
+      setStoryId(null);
+      setQuizActive(false);
+      setPanelHidden(false);
+      setRegionFilter("");
+      setCity("");
+      setWorkFilter("");
+      setActiveRouteId(target.id);
+      setWalking(true);
+      setShowStages(true);
+      setShowCreation(true);
+      setShowCulture(true);
+      setMobilePanel(false);
+      setRecord(null);
+      setPlaying(false);
+      if (indexList.current) indexList.current.scrollTop = 0;
+      setPlaceId(stops[0].id);
+      center(
+        stops[0],
+        target.useUjiPath
+          ? 15.2
+          : target.isIntercity
+            ? 8.2
+            : 13.4,
+      );
+    },
+    [center],
+  );
+
+  const startWalk = useCallback(() => {
+    startRoute("uji");
+  }, [startRoute]);
+
+  const selectStop = useCallback(
+    (index: number) => {
+      const place = activeRouteStops[index];
+      if (!place) return;
+      setPlaceId(place.id);
+      center(
+        place,
+        activeRoute.useUjiPath
+          ? 15.4
+          : activeRoute.isIntercity
+            ? 10.6
+            : 14.2,
+      );
+    },
+    [activeRouteStops, activeRoute.useUjiPath, activeRoute.isIntercity, center],
+  );
+
+  const selectRegion = useCallback(
+    (value: string) => {
+      setRegionFilter(value);
+      setCity("");
+      setWorkFilter("");
+      setWalking(false);
+      setPlaceId(null);
+      if (indexList.current) indexList.current.scrollTop = 0;
+      if (!value) {
+        overview();
+        return;
+      }
+      const matches = pilgrimagePool.filter((place) => placeMajorRegionKey(place) === value);
+      if (matches.length) {
+        const avgLon = matches.reduce((sum, p) => sum + p.coords[0], 0) / matches.length;
+        const avgLat = matches.reduce((sum, p) => sum + p.coords[1], 0) / matches.length;
+        flyToCoords([avgLon, avgLat], value === "Okinawa" || value === "Hokkaido" ? 6.2 : 7.0);
+      }
+    },
+    [pilgrimagePool, flyToCoords, overview],
+  );
+
+  const selectCity = useCallback(
+    (value: string) => {
+      setCity(value);
+      setWorkFilter("");
+      setWalking(false);
+      setPlaceId(null);
+      if (indexList.current) indexList.current.scrollTop = 0;
+      const match = pilgrimagePool.find((place) => place.cityEn === value);
+      if (match) center(match, 11);
+      else if (regionFilter) {
+        const matches = pilgrimagePool.filter((place) => placeMajorRegionKey(place) === regionFilter);
+        if (matches.length) {
+          const avgLon = matches.reduce((sum, p) => sum + p.coords[0], 0) / matches.length;
+          const avgLat = matches.reduce((sum, p) => sum + p.coords[1], 0) / matches.length;
+          flyToCoords([avgLon, avgLat], 7.0);
+        } else overview();
+      } else overview();
+    },
+    [pilgrimagePool, regionFilter, center, flyToCoords, overview],
+  );
+
+  const copyPlaceCoords = useCallback((place: AnimePlace) => {
+    const text = `${place.coords[1].toFixed(5)}, ${place.coords[0].toFixed(5)}`;
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedPlaceId(place.id);
+    window.setTimeout(() => {
+      setCopiedPlaceId((cur) => (cur === place.id ? null : cur));
+    }, 1800);
+  }, []);
+
+  // Autoplay loop (supports Chronicle timeline, Story Chronicles, and Master Creator Trajectories)
+  useEffect(() => {
+    if (!playing || quizActive) return;
+    if (activeStory) {
+      const timer = window.setTimeout(() => {
+        if (storyChapterIdx < activeStory.chapters.length - 1) {
+          selectStoryChapter(storyChapterIdx + 1);
+        } else {
+          setPlaying(false);
+        }
+      }, 3400 / speed);
+      return () => window.clearTimeout(timer);
+    }
+    if (activeCreator) {
+      const timer = window.setTimeout(() => {
+        if (creatorStopIdx < activeCreator.stops.length - 1) {
+          selectCreatorStop(creatorStopIdx + 1);
+        } else {
+          setPlaying(false);
+        }
+      }, 3000 / speed);
+      return () => window.clearTimeout(timer);
+    }
+    if (!isHistory) return;
+    const timer = window.setTimeout(() => {
+      if (position < period.length - 1) {
+        const nextEv = period[position + 1];
+        setEventId(nextEv.id);
+        const pt = nextEv.place ? placeById.get(nextEv.place) : null;
+        if (pt) triggerFlightTo(pt.coords);
+      } else {
+        setPlaying(false);
+      }
+    }, 2400 / speed);
+    return () => window.clearTimeout(timer);
+  }, [
+    playing,
+    quizActive,
+    activeStory,
+    storyChapterIdx,
+    selectStoryChapter,
+    activeCreator,
+    creatorStopIdx,
+    selectCreatorStop,
+    isHistory,
+    position,
+    period,
+    speed,
+    triggerFlightTo,
+  ]);
+
+  useEffect(() => {
+    if (!narrating || !isHistory || record || !("speechSynthesis" in window)) return;
+    const body = activeStoryChapter
+      ? t(activeStoryChapter.narrativeZh, activeStoryChapter.narrativeJa, activeStoryChapter.narrativeEn)
+      : activeCreatorStop
+        ? t(activeCreatorStop.noteZh, activeCreatorStop.noteJa, activeCreatorStop.noteEn)
+        : pickEventText(active.zh, active.ja, active.en, locale);
+    const title = activeStoryChapter
+      ? t(activeStoryChapter.titleZh, activeStoryChapter.titleJa, activeStoryChapter.titleEn)
+      : activeCreatorStop
+        ? t(activeCreatorStop.workZh, activeCreatorStop.workJa, activeCreatorStop.workEn)
+        : activeWork[locale];
+    const speech = new SpeechSynthesisUtterance(`${displayYear}. ${title}. ${body}`);
+    speech.lang = locale === "zh" ? "zh-CN" : locale === "ja" ? "ja-JP" : "en-US";
+    window.speechSynthesis.speak(speech);
+    return () => window.speechSynthesis.cancel();
+  }, [
+    narrating,
+    isHistory,
+    record,
+    displayYear,
+    activeStoryChapter,
+    activeCreatorStop,
+    active,
+    activeWork,
+    locale,
+    t,
+  ]);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (record && !element.open) element.showModal();
+    if (!record && element.open) element.close();
+  }, [record]);
+
+  const openPhotoLightbox = useCallback(
+    (photos: PlacePhoto[], index: number, place: AnimePlace) => {
+      if (!photos.length) return;
+      setPhotoLightbox({ photos, index: Math.max(0, Math.min(index, photos.length - 1)), place });
+    },
+    [],
+  );
+
+  const stepPhotoLightbox = useCallback((delta: number) => {
+    setPhotoLightbox((cur) => {
+      if (!cur || cur.photos.length <= 1) return cur;
+      return {
+        ...cur,
+        index: (cur.index + delta + cur.photos.length) % cur.photos.length,
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    const el = lightboxDialog.current;
+    if (!el) return;
+    if (lightboxWork && !el.open) el.showModal();
+    if (!lightboxWork && el.open) el.close();
+  }, [lightboxWork]);
+
+  useEffect(() => {
+    const el = photoLightboxDialog.current;
+    if (!el) return;
+    if (photoLightbox && !el.open) el.showModal();
+    if (!photoLightbox && el.open) el.close();
+  }, [photoLightbox]);
+
+  useEffect(() => {
+    if (!photoLightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepPhotoLightbox(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepPhotoLightbox(1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [photoLightbox, stepPhotoLightbox]);
+
+  useEffect(() => {
+    const list = indexList.current;
+    const row = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (list && row) {
+      const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      if (offset < 0 || offset + row.offsetHeight > list.clientHeight) {
+        list.scrollTop += offset - 12;
+      }
+    }
+  }, [eventId, placeId, mode, walking, decade, formatFilter, studioFilter, airingOnly]);
+
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (searchBox.current && !searchBox.current.contains(target)) setSearchOpen(false);
+      if (layersMenu.current?.open && !layersMenu.current.contains(target)) {
+        layersMenu.current.open = false;
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (record) return;
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInput.current?.focus();
+        setSearchOpen(true);
+        return;
+      }
+      if (e.key === "/" && !isEditable) {
+        e.preventDefault();
+        searchInput.current?.focus();
+        setSearchOpen(true);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (quizActive) {
+          setQuizActive(false);
+          setPanelHidden(false);
+        } else if (storyId) {
+          setStoryId(null);
+          setPanelHidden(false);
+        } else if (creatorId) {
+          setCreatorId(null);
+          setPanelHidden(false);
+        }
+        return;
+      }
+      if (isEditable) return;
+
+      if (e.key === "Enter" && quizActive && quizGuess && !quizRevealed) {
+        e.preventDefault();
+        confirmQuizGuess();
+        return;
+      }
+
+      if (e.code === "Space" && (isHistory || activeCreator || activeStory) && !quizActive) {
+        e.preventDefault();
+        if (!activeCreator && !activeStory && !playing && position === period.length - 1) {
+          setEventId(period[0].id);
+        }
+        setPlaying((cur) => !cur);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (activeStory) selectStoryChapter(storyChapterIdx + 1);
+        else if (activeCreator) selectCreatorStop(creatorStopIdx + 1);
+        else if (isHistory) {
+          if (e.shiftKey) jumpYear(Math.min(to, active.year + 10));
+          else if (position < period.length - 1) chooseEvent(period[position + 1]);
+        } else if (walking && walkIndex < activeRouteStops.length - 1) {
+          selectStop(walkIndex + 1);
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (activeStory) selectStoryChapter(storyChapterIdx - 1);
+        else if (activeCreator) selectCreatorStop(creatorStopIdx - 1);
+        else if (isHistory) {
+          if (e.shiftKey) jumpYear(Math.max(from, active.year - 10));
+          else if (position > 0) chooseEvent(period[position - 1]);
+        } else if (walking && walkIndex > 0) {
+          selectStop(walkIndex - 1);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    record,
+    quizActive,
+    quizGuess,
+    quizRevealed,
+    confirmQuizGuess,
+    storyId,
+    activeStory,
+    storyChapterIdx,
+    selectStoryChapter,
+    creatorId,
+    activeCreator,
+    creatorStopIdx,
+    selectCreatorStop,
+    isHistory,
+    period,
+    playing,
+    position,
+    to,
+    from,
+    active.year,
+    walking,
+    walkIndex,
+    activeRouteStops.length,
+    jumpYear,
+    chooseEvent,
+    selectStop,
+  ]);
+
+  const mapCallout: MapCallout | null = useMemo(() => {
+    if (isHistory) {
+      const studioText = localizeStudio(activeWork.studio, locale);
+      const studioBit = studioText ? ` · ${studioText}` : "";
+      const activeRel = activeEventPlace
+        ? getPlaceRelationForWork(activeEventPlace, active.work)
+        : undefined;
+      const eventPlaceKindLabel = activeEventPlace
+        ? activeRel
+          ? RELATION_LABELS[activeRel.relation][locale]
+          : PLACE_KIND_LABELS[activeEventPlace.kind][locale]
+        : undefined;
+      return {
+        id: active.id,
+        yearLabel: `${active.date ?? active.year} · ${imperialYear}`,
+        badge: activeEventPlace
+          ? `${eventPlaceKindLabel} · ${placeCity(activeEventPlace, locale)}`
+          : activeWork.dbScore
+            ? `${t("豆瓣", "Douban", "Douban")} ${activeWork.dbScore.toFixed(1)}`
+            : activeWork.score
+              ? `★ ${activeWork.score.toFixed(1)}`
+              : undefined,
+        title: `${activeWork[locale]}${studioBit}`,
+        text: pickEventText(active.zh, active.ja, active.en, locale),
+        actionLabel: t("查看详情", "詳細を見る", "View details"),
+      };
+    }
+    if (walking && activeWalkStop) {
+      const stopMeta = UJI_STOP_META[activeWalkStop.id];
+      const stopHighlight = activeRoute.stopNotes?.[activeWalkStop.id]?.[locale];
+      return {
+        id: `walk-${activeRoute.id}-${activeWalkStop.id}`,
+        yearLabel: `${t("第", "第", "Stop ")}${Math.max(1, walkIndex + 1)} / ${activeRouteStops.length}${t(" 站", "地点", "")}`,
+        badge: stopMeta
+          ? locale === "zh"
+            ? stopMeta.kmZh
+            : stopMeta.km
+          : `${ROUTE_CATEGORY_LABELS[activeRoute.category][locale]} · ${placeCity(activeWalkStop, locale)}`,
+        title: activeWalkStop[locale],
+        text: stopHighlight ?? placeDetail(activeWalkStop, locale),
+        actionLabel: t("地点详情", "スポット詳細", "Place details"),
+      };
+    }
+    return null;
+  }, [
+    isHistory,
+    active,
+    imperialYear,
+    activeEventPlace,
+    activeWork,
+    locale,
+    t,
+    walking,
+    activeRoute,
+    activeWalkStop,
+    walkIndex,
+    activeRouteStops.length,
+  ]);
+
+  const handleCalloutAction = () => {
+    if (isHistory) showRecord({ kind: "work", id: active.work });
+    else if (activeWalkStop) showRecord({ kind: "place", id: activeWalkStop.id });
+  };
+
+  const activeRuntime = formatRuntimeSpec(activeWork, locale);
+  const activeFormatText = activeWork.format
+    ? FORMAT_LABELS[activeWork.format]?.[locale] ?? activeWork.format
+    : "";
+  const activeSeasonText = activeWork.season
+    ? SEASON_LABELS[activeWork.season]?.[locale] ?? ""
+    : "";
+  const activeBroadcastSpan = formatBroadcastSpan(
+    activeWork.premiere,
+    activeWork.endDate,
+    activeWork.status,
+    locale,
+  );
+  const currentQuizItem = ANIME_QUIZ_DECK[quizRound];
+  const anyOverlayOpen = Boolean(creatorId || storyId || quizActive);
+
+  return (
+    <article
+      className={s.atlas}
+      lang={locale === "zh" ? "zh-CN" : locale === "ja" ? "ja" : "en"}
+    >
+      <header className={s.mast}>
+        <div className={s.brand}>
+          <span className={s.brandSeal} aria-hidden="true">
+            {activeStory
+              ? getStorySeal(activeStory, locale)
+              : isHistory
+                ? getEraSeal(activeEra, locale)
+                : t("巡", "巡", "MAP")}
+          </span>
+          <h1 aria-label={t("日本动漫编年史", "日本アニメ編年史地図", "Anime & Manga Atlas")}>
+            {t("动漫志", "アニメ誌", "Anime Atlas")}
+          </h1>
+          <span className={s.subtitle}>
+            {isHistory
+              ? `1917→2026 · ${works.length} ${t("部", "作品", "titles")}`
+              : `${places.length} ${t("处地标", "聖地", "sites")}`}
+          </span>
+        </div>
+
+        <div className={s.tools}>
+          <div
+            className={s.modeSwitch}
+            data-mode={anyOverlayOpen ? "none" : mode}
+            role="group"
+            aria-label={t("切换模式", "モード切替", "Switch atlas mode")}
+          >
+            <span className={s.modeThumb} aria-hidden="true" />
+            <button
+              type="button"
+              className={s.modeBtn}
+              aria-pressed={isHistory && !anyOverlayOpen}
+              onClick={() => changeMode("history")}
+            >
+              <Compass size={13} />
+              <span>{t("编年史", "年表", "Chronicle")}</span>
+            </button>
+            <button
+              type="button"
+              className={s.modeBtn}
+              aria-pressed={!isHistory}
+              onClick={() => changeMode("pilgrimage")}
+            >
+              <Footprints size={13} />
+              <span>{t("圣地巡礼", "聖地巡礼", "Pilgrimage")}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`${s.toolBtn} ${s.fxBtn}`}
+            aria-pressed={Boolean(storyId)}
+            title={t(
+              "日本动漫史六大专题",
+              "日本アニメ史の6大特集",
+              "Six landmark anime chronicles",
+            )}
+            onClick={() => {
+              if (storyId) {
+                setStoryId(null);
+                setPanelHidden(false);
+              } else {
+                openStory("1995-new-wave", 0);
+              }
+            }}
+          >
+            <Flame size={13} />
+            <span>{t("史诗专题", "歴史特集", "Epics")}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`${s.toolBtn} ${s.fxBtn}`}
+            aria-pressed={Boolean(creatorId)}
+            title={t(
+              "10 位动画大师创作行迹",
+              "10人の巨匠の創作軌跡",
+              "Ten master creator journeys",
+            )}
+            onClick={() => {
+              if (creatorId) {
+                setCreatorId(null);
+                setPanelHidden(false);
+              } else {
+                openCreator("miyazaki", 0);
+              }
+            }}
+          >
+            <Route size={13} />
+            <span>{t("大师行迹", "巨匠軌跡", "Masters")}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`${s.toolBtn} ${s.fxBtn}`}
+            aria-pressed={quizActive}
+            title={t(
+              "动漫圣地地图测验",
+              "日本アニメ聖地クイズ",
+              "Anime geography quiz",
+            )}
+            onClick={() => {
+              if (quizActive) {
+                setQuizActive(false);
+                setPanelHidden(false);
+              } else {
+                startQuiz();
+              }
+            }}
+          >
+            <Crosshair size={13} />
+            <span>{t("舆图小试", "地図クイズ", "Quiz")}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`${s.toolBtn} ${s.fxBtn}`}
+            aria-pressed={fxEnabled}
+            title={t(
+              "切换氛围动效",
+              "演出エフェクト切替",
+              "Toggle ambient effects",
+            )}
+            onClick={() => writeAtlasFxEnabled(!fxEnabled)}
+          >
+            <Sparkles size={13} />
+            <span>{t("特效", "演出", "FX")}</span>
+          </button>
+
+          <details className={s.layers} ref={layersMenu}>
+            <summary>
+              <Layers size={13} />
+              <span>{t("图层", "層", "Layers")}</span>
+            </summary>
+            <div className={s.layersMenu}>
+              <div className={s.layersHeading}>
+                {t("地图图层", "地図レイヤー", "MAP LAYERS")}
+              </div>
+              <div className={s.layersGrid}>
+                {(
+                  [
+                    [t("地形晕渲", "陰影起伏", "Relief"), relief, setRelief],
+                    [t("地名标注", "地名表示", "Labels"), labels, setLabels],
+                    [t("作品舞台", "作品舞台", "Story stages"), showStages, setShowStages],
+                    [t("制作与采风", "制作・取材地", "Production"), showCreation, setShowCreation],
+                    [t("纪念与文化", "記念・文化", "Culture"), showCulture, setShowCulture],
+                    [t("仅公开可访", "公開施設のみ", "Public only"), publicOnly, setPublicOnly],
+                    [t("时空连线", "時空弧線", "Arcs"), showArcs, setShowArcs],
+                    [t("新干线", "新幹線", "Shinkansen"), showCorridors, setShowCorridors],
+                  ] as const
+                ).map(([name, value, change]) => (
+                  <label key={name} className={s.layerChip}>
+                    <input
+                      type="checkbox"
+                      checked={value}
+                      onChange={(e) => change(e.target.checked)}
+                    />
+                    <span>{name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </details>
+
+          <button
+            type="button"
+            className={s.toolBtn}
+            aria-label={t("作品目录", "作品目録", "Title catalogue")}
+            onClick={() => {
+              setCatalogQuery("");
+              setCatalogFormat("");
+              setCatalogLimit(80);
+              showRecord({ kind: "catalog", id: "all" });
+            }}
+          >
+            <BookOpen size={13} />
+            <span>{t("目录", "目録", "Catalog")}</span>
+            <em className={s.countBadge}>{works.length}</em>
+          </button>
+
+          {/* Trilingual Segmented Language Switcher (中文 / 日本語 / English) */}
+          <div
+            className={s.langSwitch}
+            role="group"
+            aria-label={t("切换语言", "言語切替", "Switch language")}
+          >
+            {(
+              [
+                ["zh", "中", "中文"],
+                ["ja", "日", "日本語"],
+                ["en", "EN", "English"],
+              ] as const
+            ).map(([code, short, full]) => (
+              <button
+                key={code}
+                type="button"
+                className={s.langBtn}
+                aria-pressed={locale === code}
+                aria-label={full}
+                title={full}
+                onClick={() => selectLocale(code)}
+              >
+                {short}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={`${s.toolBtn} ${s.themeBtn}`}
+            aria-label={
+              theme === "dark"
+                ? t("切换浅色纸面", "ライトテーマに切替", "Switch to light theme")
+                : t("切换夜间墨色", "ダークテーマに切替", "Switch to dark theme")
+            }
+            title={
+              theme === "dark"
+                ? t("切换浅色纸面", "ライトテーマ", "Light theme")
+                : t("切换夜间墨色", "ダークテーマ", "Dark theme")
+            }
+            onClick={() => writeAtlasTheme(theme === "dark" ? "light" : "dark")}
+          >
+            {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
+          </button>
+        </div>
+      </header>
+
+      <div
+        className={s.spread}
+        data-panel-hidden={panelHidden}
+        data-mobile-panel={mobilePanel}
+      >
+        <button
+          type="button"
+          className={s.sheetToggle}
+          onClick={() => setMobilePanel(!mobilePanel)}
+          aria-expanded={mobilePanel}
+        >
+          <strong>
+            {isHistory
+              ? `${active.year} · ${activeWork[locale]}`
+              : walking && activeWalkStop
+                ? `${walkIndex + 1}/${activeRouteStops.length} · ${activeWalkStop[locale]}`
+                : t("圣地巡礼", "聖地巡礼", "Pilgrimage")}
+          </strong>
+          <span>
+            {mobilePanel
+              ? t("收起 ▾", "閉じる ▾", "Close ▾")
+              : t("详情 ▴", "詳細 ▴", "Details ▴")}
+          </span>
+          <small>
+            {isHistory
+              ? pickEventText(active.zh, active.ja, active.en, locale)
+              : walking && activeWalkStop
+                ? placeDetail(activeWalkStop, locale)
+                : t(
+                    "探索日本动画舞台与巡礼路线",
+                    "アニメの舞台と巡礼ルートを探索",
+                    "Explore story settings & pilgrimage routes",
+                  )}
+          </small>
+        </button>
+
+        <aside className={s.ledger}>
+          {/* Jiangshan-style Era Banner Strip */}
+          {isHistory && (
+            <details className={s.eraStrip}>
+              <summary>
+                <span>
+                  {activeEra[locale]} ·{" "}
+                  <small className={s.eraStripSpan}>
+                    {activeEra.start}—{Math.min(2026, activeEra.end)}
+                  </small>
+                </span>
+                <span className={s.eraStripSpan}>
+                  {t("时代总述 ▾", "時代概説 ▾", "Era ▾")}
+                </span>
+              </summary>
+              <div className={s.eraStripBody}>
+                <div className={s.eraStripHub}>
+                  {t("制作重镇：", "制作拠点：", "Hub: ")}
+                  {t(activeEra.hubZh, activeEra.hubJa, activeEra.hubEn)}
+                </div>
+                <div>{t(activeEra.summaryZh, activeEra.summaryJa, activeEra.summaryEn)}</div>
+                <div style={{ marginTop: 4, color: "var(--red)" }}>
+                  {t(territorySnap.noteZh, territorySnap.noteJa, territorySnap.noteEn)}
+                </div>
+              </div>
+            </details>
+          )}
+
+          <div
+            key={isHistory ? active.id : walking ? activeWalkStop?.id ?? "walk" : "pilgrimage"}
+            className={s.lead}
+          >
+            {isHistory ? (
+              <>
+                <div className={s.leadTopRow}>
+                  <div className={s.leadTopBody}>
+                    <div className={s.leadMetaRow}>
+                      <span className={s.eraTag}>{imperialYear}</span>
+                      {activeSeasonText && (
+                        <span className={s.formatPill}>
+                          {active.year} {activeSeasonText}
+                        </span>
+                      )}
+                      {activeFormatText && (
+                        <span className={s.formatPill}>{activeFormatText}</span>
+                      )}
+                      {activeWork.score && (
+                        <span
+                          className={s.scorePill}
+                          title={t("番组计划评分", "Bangumi評価", "Bangumi score")}
+                        >
+                          <Star size={10} fill="currentColor" />
+                          {activeWork.score.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                    <div className={s.titleLine}>
+                      <h2>{activeWork[locale]}</h2>
+                      <span>{active.year}</span>
+                    </div>
+                    {(() => {
+                      const subTitle =
+                        locale === "ja"
+                          ? activeWork.en &&
+                              activeWork.en !== activeWork.ja &&
+                              !/[\u4e00-\u9fff\u3040-\u30ff]/.test(activeWork.en)
+                            ? activeWork.en
+                            : ""
+                          : activeWork.ja && activeWork.ja !== activeWork[locale]
+                            ? activeWork.ja
+                            : "";
+                      return subTitle ? (
+                        <p className={s.original} lang={locale === "ja" ? "en" : "ja"}>
+                          {subTitle}
+                        </p>
+                      ) : null;
+                    })()}
+                    {(activeWork.dbScore || activeWork.imdbScore || activeWork.score) && (
+                      <div className={s.leadScoreStrip}>
+                        {activeWork.dbScore && (
+                          <span className={s.miniPlatformBadge} data-platform="douban">
+                            {t("豆瓣", "Douban", "Douban")} {activeWork.dbScore.toFixed(1)}
+                          </span>
+                        )}
+                        {activeWork.imdbScore && (
+                          <span className={s.miniPlatformBadge} data-platform="imdb">
+                            IMDb {activeWork.imdbScore.toFixed(1)}
+                          </span>
+                        )}
+                        {activeWork.score && (
+                          <span className={s.miniPlatformBadge} data-platform="bgm">
+                            {t("番组", "Bangumi", "Bangumi")} {activeWork.score.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <WorkPoster
+                    work={activeWork}
+                    locale={locale}
+                    year={active.year}
+                    size="lead"
+                    onClick={() => showRecord({ kind: "work", id: active.work })}
+                  />
+                </div>
+
+                {/* Archival Precision Fact Sheet with Full Broadcast Time Span */}
+                {(activeBroadcastSpan ||
+                  activeWork.studio ||
+                  activeWork.director ||
+                  activeRuntime) && (
+                  <dl className={s.factGrid}>
+                    {activeBroadcastSpan && (
+                      <div className={s.factItem}>
+                        <dt>{t("放送 / 公映时间", "放送・公開期間", "BROADCAST SPAN")}</dt>
+                        <dd title={activeBroadcastSpan}>{activeBroadcastSpan}</dd>
+                      </div>
+                    )}
+                    {activeRuntime && (
+                      <div className={s.factItem}>
+                        <dt>{t("规格 / 片长", "話数・尺", "LENGTH")}</dt>
+                        <dd>{activeRuntime}</dd>
+                      </div>
+                    )}
+                    {activeWork.studio && (
+                      <div className={s.factItem}>
+                        <dt>{t("制作公司", "制作会社", "STUDIO")}</dt>
+                        <dd>
+                          <button
+                            type="button"
+                            className={s.studioLink}
+                            title={t(
+                              `仅看${localizeStudio(activeWork.studio, locale)}作品`,
+                              `${localizeStudio(activeWork.studio, locale)} の作品を表示`,
+                              `Filter by ${localizeStudio(activeWork.studio, locale)}`,
+                            )}
+                            onClick={() => applyStudioFilter(activeWork.studio!)}
+                          >
+                            {localizeStudio(activeWork.studio, locale)}
+                          </button>
+                        </dd>
+                      </div>
+                    )}
+                    {localizePeople(activeWork.director, locale) && (
+                      <div className={s.factItem}>
+                        <dt>{t("导演 / 监督", "監督", "DIRECTOR")}</dt>
+                        <dd title={localizePeople(activeWork.director, locale)}>
+                          {localizePeople(activeWork.director, locale)}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+
+                {activeWork.genres && activeWork.genres.length > 0 && (
+                  <div className={s.genreRow}>
+                    {activeWork.genres.map((g) => (
+                      <span key={g} className={s.genreChip}>
+                        {GENRE_LABELS[g]?.[locale] ?? g}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <p className={s.copy}>
+                  {locale === "zh" && activeWork.summaryZh
+                    ? activeWork.summaryZh
+                    : locale === "en" && activeWork.summaryEn
+                      ? activeWork.summaryEn
+                      : pickEventText(active.zh, active.ja, active.en, locale)}
+                </p>
+
+                <div className={s.leadActions}>
+                  <button
+                    type="button"
+                    className={s.primaryAction}
+                    onClick={() => showRecord({ kind: "work", id: active.work })}
+                  >
+                    <BookOpen size={14} />
+                    <span>{t("作品详情", "作品詳細", "Details")}</span>
+                  </button>
+                  {activeEventPlace && (
+                    <button
+                      type="button"
+                      className={s.ghostAction}
+                      onClick={() => openPlace(activeEventPlace, false)}
+                    >
+                      <MapPin size={13} />
+                      <span>
+                        {PLACE_KIND_LABELS[activeEventPlace.kind][locale]} ·{" "}
+                        {placeCity(activeEventPlace, locale)}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : walking && activeWalkStop ? (
+              <>
+                <div className={s.leadMetaRow}>
+                  <span className={s.eraTag}>
+                    {ROUTE_CATEGORY_LABELS[activeRoute.category][locale]} ·{" "}
+                    {Math.max(1, walkIndex + 1)} / {activeRouteStops.length}
+                  </span>
+                  {UJI_STOP_META[activeWalkStop.id] ? (
+                    <span className={s.imperialPill}>
+                      {locale === "zh"
+                        ? UJI_STOP_META[activeWalkStop.id].kmZh
+                        : UJI_STOP_META[activeWalkStop.id].km}{" "}
+                      ·{" "}
+                      {t(
+                        UJI_STOP_META[activeWalkStop.id].walkMinZh,
+                        UJI_STOP_META[activeWalkStop.id].walkMinJa,
+                        UJI_STOP_META[activeWalkStop.id].walkMinEn,
+                      )}
+                    </span>
+                  ) : (
+                    <span className={s.imperialPill}>
+                      {formatRouteDistance(activeRoute, locale)}
+                    </span>
+                  )}
+                  <span className={s.kindBadge} data-kind={activeWalkStop.kind}>
+                    {PLACE_KIND_LABELS[activeWalkStop.kind][locale]}
+                  </span>
+                </div>
+                <div className={s.titleLine}>
+                  <h2>{activeWalkStop[locale]}</h2>
+                  <span>{String(Math.max(1, walkIndex + 1)).padStart(2, "0")}</span>
+                </div>
+                <p className={s.original} lang="ja">
+                  {activeWalkStop.ja}
+                  {!activeWalkStop.public && (
+                    <> · {t("非公开 / 仅外部观察", "非公開・外観のみ", "Exterior view only")}</>
+                  )}
+                </p>
+                <div className={s.walkMeter} aria-hidden="true">
+                  {activeRouteStops.map((stop, idx) => (
+                    <span
+                      key={stop.id}
+                      className={s.walkMeterStep}
+                      data-state={
+                        idx === walkIndex
+                          ? "current"
+                          : idx < walkIndex
+                            ? "passed"
+                            : "upcoming"
+                      }
+                    />
+                  ))}
+                </div>
+                <PlaceGallery
+                  key={`walk-${activeWalkStop.id}`}
+                  place={activeWalkStop}
+                  photos={getPlacePhotos(activeWalkStop.id)}
+                  locale={locale}
+                  compact
+                  onOpenLightbox={openPhotoLightbox}
+                />
+                <p className={s.copy}>
+                  {activeRoute.stopNotes?.[activeWalkStop.id]?.[locale] ??
+                    placeDetail(activeWalkStop, locale)}
+                </p>
+                <p className={s.walkTransitHint}>
+                  <TrainFront size={12} aria-hidden="true" />
+                  <span>
+                    {routeTransit(activeRoute, locale)}
+                    {activeRoute.isIntercity && (
+                      <>
+                        {" "}
+                        {t(
+                          "（地图虚线仅示意站点顺序与交通衔接，并非连续步行轨迹）",
+                          "（地図の破線は駅間・都市間の連絡示意であり徒歩軌跡ではありません）",
+                          "(Dashed map lines show transit sequence only, not a walking path.)",
+                        )}
+                      </>
+                    )}
+                  </span>
+                </p>
+                {placeAccess(activeWalkStop, locale) && (
+                  <p className={s.walkTransitHint}>
+                    <Navigation size={12} aria-hidden="true" />
+                    <span>{placeAccess(activeWalkStop, locale)}</span>
+                  </p>
+                )}
+                {placeSpots(activeWalkStop, locale).length > 0 && (
+                  <div className={s.spotsBox}>
+                    <div className={s.spotsTitle}>
+                      {t("本站看点与机位", "この地点の見どころ", "STOP HIGHLIGHTS")}
+                    </div>
+                    <ul className={s.spotsList}>
+                      {placeSpots(activeWalkStop, locale).slice(0, 3).map((sp) => (
+                        <li key={sp}>{sp}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div className={s.leadActions}>
+                  <a
+                    className={s.primaryAction}
+                    href={
+                      activeRoute.useUjiPath
+                        ? ujiWalk.directions
+                        : `https://www.google.com/maps/dir/?api=1&destination=${activeWalkStop.coords[1]},${activeWalkStop.coords[0]}&travelmode=${activeRoute.isIntercity ? "transit" : "walking"}`
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Footprints size={14} />
+                    <span>
+                      {activeRoute.useUjiPath
+                        ? t("打开步行导航", "徒歩ルート案内", "Walking directions")
+                        : t("地图导航本站", "この地点へ案内", "Navigate here")}
+                    </span>
+                    <ExternalLink size={12} />
+                  </a>
+                  <button
+                    type="button"
+                    className={s.ghostAction}
+                    onClick={() => showRecord({ kind: "place", id: activeWalkStop.id })}
+                  >
+                    <BookOpen size={13} />
+                    <span>{t("地点详情", "スポット詳細", "Place details")}</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={s.leadMetaRow}>
+                  <span className={s.eraTag}>
+                    {t("圣地与制作志", "聖地・制作史", "Atlas Explorer")} · {places.length}{" "}
+                    {t("处地点", "地点", "places")}
+                  </span>
+                  <span className={s.imperialPill}>
+                    {pilgrimageRoutes.length} {t("条主题路线", "ルート", "routes")}
+                  </span>
+                </div>
+                <h2>{t("沿着作品与制作史去旅行", "物語と制作史を辿る旅", "Explore stages & studios")}</h2>
+                <p className={s.copy}>
+                  {t(
+                    `覆盖日本 47 都道府县 ${places.length} 处考据地点（${placeKindCounts.stage} 舞台 / ${placeKindCounts.creation} 制作 / ${placeKindCounts.culture} 纪念）与 ${pilgrimageRoutes.length} 条步行、铁道及制作史主题路线。`,
+                    `全国47都道府県${places.length}カ所（舞台${placeKindCounts.stage}・制作${placeKindCounts.creation}・文化${placeKindCounts.culture}）と全${pilgrimageRoutes.length}ルートを収録。`,
+                    `${places.length} verified places across all 47 prefectures (${placeKindCounts.stage} stages, ${placeKindCounts.creation} studios, ${placeKindCounts.culture} archives) and ${pilgrimageRoutes.length} curated routes.`,
+                  )}
+                </p>
+                <div className={s.routeCatTabs} role="group" aria-label={t("路线分类", "ルート分類", "Route categories")}>
+                  {(
+                    [
+                      ["all", t(`全部 ${pilgrimageRoutes.length}`, `全${pilgrimageRoutes.length}`, `All (${pilgrimageRoutes.length})`)],
+                      ["walk", ROUTE_CATEGORY_LABELS.walk[locale]],
+                      ["transit", ROUTE_CATEGORY_LABELS.transit[locale]],
+                      ["production", ROUTE_CATEGORY_LABELS.production[locale]],
+                    ] as const
+                  ).map(([catKey, label]) => (
+                    <button
+                      key={catKey}
+                      type="button"
+                      aria-pressed={routeCategoryFilter === catKey}
+                      className={s.routeCatBtn}
+                      onClick={() => setRouteCategoryFilter(catKey)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className={s.routePicker} role="group" aria-label={t("精选主题路线", "厳選テーマ別ルート", "Curated routes")}>
+                  {filteredRoutes.map((rt) => (
+                    <button
+                      key={rt.id}
+                      type="button"
+                      className={s.routeChip}
+                      data-cat={rt.category}
+                      aria-pressed={walking && activeRouteId === rt.id}
+                      title={routeTheme(rt, locale)}
+                      onClick={() => startRoute(rt.id)}
+                    >
+                      {rt[locale]} ({rt.stops.length}{t("站", "地点", " stops")})
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {!isHistory && !walking && (
+            <div className={s.placeFilterBar} role="group" aria-label={t("筛选地点类型与开放状态", "地点区分と公開フィルター", "Filter place type and access")}>
+              {(
+                [
+                  ["all", t("全部", "すべて", "All")],
+                  ["stage", t("舞台", "舞台", "Stage")],
+                  ["creation", t("制作", "制作", "Studio")],
+                  ["culture", t("纪念", "文化", "Culture")],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={s.kindFilterPill}
+                  data-kind={k}
+                  aria-pressed={placeKindFilter === k}
+                  onClick={() => {
+                    setPlaceKindFilter(k);
+                    if (k === "stage") setShowStages(true);
+                    else if (k === "creation") setShowCreation(true);
+                    else if (k === "culture") setShowCulture(true);
+                    else {
+                      setShowStages(true);
+                      setShowCreation(true);
+                      setShowCulture(true);
+                    }
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={s.publicFilterBtn}
+                aria-pressed={publicOnly}
+                onClick={() => setPublicOnly((v) => !v)}
+              >
+                {t("仅公开可访", "公開のみ", "Public only")}
+              </button>
+            </div>
+          )}
+
+          <div className={s.indexHeader}>
+            <ListFilter size={14} aria-hidden="true" />
+            {isHistory ? (
+              <>
+                <select
+                  aria-label={t("选择年代", "年代を選択", "Choose a decade")}
+                  value={decade ?? ""}
+                  onChange={(e) => {
+                    const value = e.target.value ? Number(e.target.value) : null;
+                    setCrop(null);
+                    setDecade(value);
+                    setAiringOnly(false);
+                    setListExtra(0);
+                    setPlaying(false);
+                    if (indexList.current) indexList.current.scrollTop = 0;
+                    if (
+                      value !== null &&
+                      Math.floor(active.year / 10) * 10 !== value
+                    ) {
+                      const firstInDecade = filteredBaseEvents.find(
+                        (event) => Math.floor(event.year / 10) * 10 === value,
+                      );
+                      if (firstInDecade) chooseEvent(firstInDecade);
+                    }
+                  }}
+                >
+                  <option value="">{t("全部年代", "全年代", "All decades")}</option>
+                  {decades.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                      {t(" 年代", "年代", "s")}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t("选择形式", "形式を選択", "Choose format")}
+                  value={formatFilter}
+                  onChange={(e) => {
+                    const val = e.target.value as "" | AnimeFormat;
+                    setFormatFilter(val);
+                    setCrop(null);
+                    setListExtra(0);
+                    setPlaying(false);
+                    if (indexList.current) indexList.current.scrollTop = 0;
+                  }}
+                >
+                  <option value="">{t("全部形式", "全形式", "All formats")}</option>
+                  {(["TV", "Movie", "OVA", "ONA", "Short"] as const).map((fmt) => (
+                    <option key={fmt} value={fmt}>
+                      {FORMAT_LABELS[fmt]?.[locale] ?? fmt}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={s.airingBtn}
+                  aria-pressed={airingOnly}
+                  title={t(
+                    `查看 ${active.year} 年在映作品`,
+                    `${active.year}年に放送・公開中だった作品`,
+                    `Show anime airing in ${active.year}`,
+                  )}
+                  onClick={() => {
+                    setAiringOnly((v) => !v);
+                    setListExtra(0);
+                  }}
+                >
+                  {t(
+                    `同期在映 ${concurrentAiringEvents.length}`,
+                    `同年放送 ${concurrentAiringEvents.length}`,
+                    `Airing ${concurrentAiringEvents.length}`,
+                  )}
+                </button>
+              </>
+            ) : walking ? (
+              <span className={s.routeBadge}>
+                <Footprints size={12} />
+                {activeRoute.id === "uji"
+                  ? t("宇治川路线 · 4 站", "宇治川ルート・全4地点", "Uji walk · 4 stops")
+                  : `${activeRoute[locale]} · ${activeRouteStops.length} ${t("站", "地点", "stops")}`}
+              </span>
+            ) : (
+              <>
+                <select
+                  aria-label={t("选择地区", "地域を選択", "Choose a region")}
+                  value={regionFilter}
+                  onChange={(e) => selectRegion(e.target.value)}
+                >
+                  <option value="">{t("全部地区", "全地域", "All regions")}</option>
+                  {JAPAN_REGIONS.map((reg) => {
+                    const count = regionCounts.get(reg.key) ?? 0;
+                    if (!count) return null;
+                    return (
+                      <option key={reg.key} value={reg.key}>
+                        {reg[locale]} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+                <select
+                  aria-label={t("选择城市", "都市を選択", "Choose a city")}
+                  value={city}
+                  onChange={(e) => selectCity(e.target.value)}
+                >
+                  <option value="">{t("全部城市", "全都市", "All cities")}</option>
+                  {cities.map((place) => (
+                    <option key={place.cityEn} value={place.cityEn}>
+                      {placeCity(place, locale)}
+                    </option>
+                  ))}
+                </select>
+                <span className={s.filterCount}>
+                  {localPlaces.length} {t("处", "件", "sites")}
+                </span>
+              </>
+            )}
+
+            {isHistory && (historyCity || studioFilter) && (
+              <button
+                type="button"
+                className={s.reset}
+                onClick={() => {
+                  setHistoryCity("");
+                  setStudioFilter("");
+                  setCrop(null);
+                  setDecade(null);
+                  setAiringOnly(false);
+                  setListExtra(0);
+                }}
+              >
+                {studioFilter
+                  ? `${localizeStudio(studioFilter, locale)} ×`
+                  : t("清除城市筛选", "都市絞込解除", "Clear city")}
+              </button>
+            )}
+            {(regionFilter || city || workFilter || walking || placeKindFilter !== "all" || publicOnly) && !isHistory && (
+              <button
+                type="button"
+                className={s.reset}
+                onClick={() => {
+                  setPlaceKindFilter("all");
+                  setPublicOnly(false);
+                  selectRegion("");
+                }}
+              >
+                {walking
+                  ? t("退出路线", "ルート終了", "Exit walk")
+                  : t("清除筛选", "絞込解除", "Clear filter")}
+              </button>
+            )}
+          </div>
+
+          <div
+            ref={indexList}
+            className={s.index}
+            aria-label={
+              isHistory
+                ? t("事件索引", "出来事一覧", "Events index")
+                : t("地点索引", "スポット一覧", "Places index")
+            }
+          >
+            {isHistory ? (
+              <>
+                {windowStart > 0 && (
+                  <button
+                    type="button"
+                    className={s.windowBtn}
+                    onClick={() => setListExtra((n) => n + 60)}
+                  >
+                    {t(
+                      `查看更早（${windowStart}）`,
+                      `それ以前を表示（${windowStart}）`,
+                      `Show earlier (${windowStart})`,
+                    )}
+                  </button>
+                )}
+                {visibleEvents.map((event) => {
+                  const w = workById.get(event.work);
+                  const evPlace = event.place ? placeById.get(event.place) : undefined;
+                  return (
+                    <button
+                      type="button"
+                      key={event.id}
+                      aria-current={event.id === active.id}
+                      onClick={() => chooseEvent(event, Boolean(event.place))}
+                    >
+                      <span>{event.date ? event.date.slice(0, 7) : event.year}</span>
+                      <strong>
+                        <span className={s.rowHead}>
+                          <span>{w?.[locale]}</span>
+                          {evPlace && (
+                            <span
+                              className={s.pinDot}
+                              data-kind={evPlace.kind}
+                              title={`${PLACE_KIND_LABELS[evPlace.kind][locale]} · ${evPlace[locale]}`}
+                            >
+                              <MapPin size={11} />
+                            </span>
+                          )}
+                        </span>
+                        <small className={s.rowNote}>
+                          {[
+                            localizeStudio(w?.studio, locale),
+                            localizePeople(w?.director, locale),
+                            w?.dbScore
+                              ? `${t("豆瓣", "Douban", "Douban")} ${w.dbScore.toFixed(1)}`
+                              : w?.score
+                                ? `★${w.score.toFixed(1)}`
+                                : undefined,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || pickEventText(event.zh, event.ja, event.en, locale)}
+                        </small>
+                      </strong>
+                    </button>
+                  );
+                })}
+                {windowEnd < displayedIndexEvents.length && (
+                  <button
+                    type="button"
+                    className={s.windowBtn}
+                    onClick={() => setListExtra((n) => n + 60)}
+                  >
+                    {t(
+                      `查看更多（${displayedIndexEvents.length - windowEnd}）`,
+                      `さらに表示（${displayedIndexEvents.length - windowEnd}）`,
+                      `Show later (${displayedIndexEvents.length - windowEnd})`,
+                    )}
+                  </button>
+                )}
+              </>
+            ) : (
+              localPlaces.map((place, idx) => (
+                <button
+                  type="button"
+                  key={place.id}
+                  aria-current={place.id === placeId}
+                  onClick={() => (walking ? selectStop(idx) : openPlace(place))}
+                >
+                  {walking ? (
+                    <span className={s.stepCircle}>{idx + 1}</span>
+                  ) : (
+                    <span className={s.kindDot} data-kind={place.kind} aria-hidden="true" />
+                  )}
+                  <strong>{place[locale]}</strong>
+                  {walking && UJI_STOP_META[place.id] ? (
+                    <small className={s.distLabel}>
+                      {locale === "zh"
+                        ? UJI_STOP_META[place.id].kmZh
+                        : UJI_STOP_META[place.id].km}
+                    </small>
+                  ) : (
+                    <small className={s.distLabel}>
+                      {placeCity(place, locale)}
+                      {!place.public ? ` · ${t("外景", "外観", "Ext")}` : ""}
+                    </small>
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        </aside>
+
+        <div className={s.mapFrame}>
+          {/* Universal Search Box (Stories + Masters + 2,310 Works + 63 Places) */}
+          {!quizActive && (
+            <div
+              className={s.search}
+              ref={searchBox}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQuery("");
+                  setSearchOpen(false);
+                  searchInput.current?.blur();
+                }
+              }}
+            >
+              <Search size={15} aria-hidden="true" />
+              <input
+                ref={searchInput}
+                type="search"
+                value={query}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder={t(
+                  "搜索作品、制作社或地点",
+                  "作品・制作会社・聖地を検索",
+                  "Search titles, studios, or places",
+                )}
+                aria-label={t("搜索动漫志", "アニメ誌を検索", "Search the atlas")}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className={s.searchClear}
+                  aria-label={t("清空搜索", "検索をクリア", "Clear search")}
+                  onClick={() => {
+                    setQuery("");
+                    searchInput.current?.focus();
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              )}
+
+              {searchOpen && (
+                <div className={s.results}>
+                  {!q ? (
+                    <div className={s.quickSection}>
+                      <div className={s.quickHeading}>
+                        {t("热门搜索", "注目のキーワード", "POPULAR")}
+                      </div>
+                      <div className={s.quickChips}>
+                        {QUICK_SEARCH_CHIPS.map((chip) => (
+                          <button
+                            key={chip.queryEn}
+                            type="button"
+                            className={s.quickChip}
+                            onClick={() =>
+                              setQuery(t(chip.queryZh, chip.queryJa, chip.queryEn))
+                            }
+                          >
+                            {t(chip.zh, chip.ja, chip.en)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {foundStories.length > 0 && (
+                        <>
+                          <div className={s.resultGroupTitle}>
+                            {t("专题", "特集", "CHRONICLES")} ({foundStories.length})
+                          </div>
+                          {foundStories.map((st) => (
+                            <button
+                              type="button"
+                              key={st.id}
+                              className={s.resultRow}
+                              onClick={() => openStory(st.id, 0)}
+                            >
+                              <Flame size={15} />
+                              <span>
+                                {st[locale]} ({st.span})
+                                <small>{t(st.kickerZh, st.kickerJa, st.kickerEn)}</small>
+                              </span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      {foundCreators.length > 0 && (
+                        <>
+                          <div className={s.resultGroupTitle}>
+                            {t("大师", "巨匠", "MASTERS")} ({foundCreators.length})
+                          </div>
+                          {foundCreators.map((c) => (
+                            <button
+                              type="button"
+                              key={c.id}
+                              className={s.resultRow}
+                              onClick={() => openCreator(c.id, 0)}
+                            >
+                              <Route size={15} />
+                              <span>
+                                {c[locale]} ({c.span})
+                                <small>{t(c.roleZh, c.roleJa, c.roleEn)}</small>
+                              </span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      {foundWorks.length > 0 && (
+                        <>
+                          <div className={s.resultGroupTitle}>
+                            {t("作品", "作品", "TITLES")} (
+                            {foundWorksTotal > foundWorks.length
+                              ? `${foundWorks.length} / ${foundWorksTotal}`
+                              : foundWorks.length}
+                            )
+                          </div>
+                          {foundWorks.map((work) => (
+                            <button
+                              type="button"
+                              key={work.id}
+                              className={s.resultRow}
+                              onClick={() => showRecord({ kind: "work", id: work.id })}
+                            >
+                              <WorkPoster
+                                work={work}
+                                locale={locale}
+                                year={earliestYear.get(work.id)}
+                                size="thumb"
+                              />
+                              <span>
+                                {work[locale]}
+                                <small>
+                                  {[
+                                    work.premiere ?? earliestYear.get(work.id),
+                                    localizeStudio(work.studio, locale),
+                                    localizePeople(work.director, locale),
+                                    work.dbScore
+                                      ? `${t("豆瓣", "Douban", "Douban")} ${work.dbScore.toFixed(1)}`
+                                      : work.score
+                                        ? `★${work.score.toFixed(1)}`
+                                        : undefined,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </small>
+                              </span>
+                            </button>
+                          ))}
+                          {foundWorksTotal > foundWorks.length && (
+                            <button
+                              type="button"
+                              className={s.resultRow}
+                              onClick={() => {
+                                setCatalogQuery(query.trim());
+                                setCatalogFormat("");
+                                setCatalogLimit(80);
+                                setSearchOpen(false);
+                                showRecord({ kind: "catalog", id: "all" });
+                              }}
+                            >
+                              <BookOpen size={15} />
+                              <span>
+                                {t(
+                                  `在完整目录中查看全部 ${foundWorksTotal} 部匹配作品 →`,
+                                  `全 ${foundWorksTotal} 件の該当作品をカタログで見る →`,
+                                  `View all ${foundWorksTotal} matching titles in Catalog →`,
+                                )}
+                              </span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {foundPlaces.length > 0 && (
+                        <>
+                          <div className={s.resultGroupTitle}>
+                            {t("地点", "スポット", "PLACES")} ({foundPlaces.length})
+                          </div>
+                          {foundPlaces.map((place) => (
+                            <button
+                              type="button"
+                              key={place.id}
+                              className={s.resultRow}
+                              onClick={() => {
+                                setMode(place.kind === "stage" ? "pilgrimage" : "history");
+                                setRegionFilter("");
+                                setCity("");
+                                setWorkFilter("");
+                                setWalking(false);
+                                openPlace(place);
+                              }}
+                            >
+                              <MapPin size={15} />
+                              <span>
+                                {place[locale]}
+                                <small>{placeRegion(place, locale)}</small>
+                              </span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      {!foundStories.length &&
+                        !foundCreators.length &&
+                        !foundPlaces.length &&
+                        !foundWorks.length && (
+                          <p role="status">
+                            {t(
+                              "未找到相关结果。",
+                              "該当する結果が見つかりません。",
+                              "No matching results.",
+                            )}
+                          </p>
+                        )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Floating Landmark Story Chronicle Card (史诗专题 · 歴史特集) */}
+          {activeStory && (
+            <section
+              className={s.creatorCard}
+              aria-label={t(
+                "史诗专题 · 动漫史大事件全脉络",
+                "歴史特集・日本アニメ大事件の全貌",
+                "Landmark Anime Story Chronicle",
+              )}
+            >
+              <div className={s.creatorTop}>
+                <div className={s.creatorKickerRow}>
+                  <span className={s.creatorKicker}>
+                    {t("历史专题", "歴史特集", "CHRONICLE")}
+                  </span>
+                  <button
+                    type="button"
+                    className={s.creatorClose}
+                    aria-label={t("退出史诗专题", "特集を閉じる", "Close story chronicle")}
+                    onClick={() => {
+                      setStoryId(null);
+                      setPlaying(false);
+                      setPanelHidden(false);
+                      overview();
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className={s.creatorTabs}>
+                  {STORY_CHRONICLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={s.creatorTab}
+                      aria-pressed={st.id === activeStory.id}
+                      onClick={() => openStory(st.id, 0)}
+                    >
+                      {st[locale]}
+                    </button>
+                  ))}
+                </div>
+                <h2 className={s.creatorTitle}>
+                  <span className={s.storySealInline} aria-hidden="true">
+                    {getStorySeal(activeStory, locale)}
+                  </span>
+                  {activeStory[locale]}
+                  <span>{activeStory.span}</span>
+                </h2>
+                <div className={s.creatorRole}>
+                  {t(activeStory.kickerZh, activeStory.kickerJa, activeStory.kickerEn)}
+                </div>
+                <p className={s.creatorBio}>
+                  {t(activeStory.overviewZh, activeStory.overviewJa, activeStory.overviewEn)}
+                </p>
+              </div>
+              <div className={s.creatorStops}>
+                {activeStory.chapters.map((ch, idx) => (
+                  <button
+                    key={`${activeStory.id}-${idx}`}
+                    type="button"
+                    className={s.creatorStopBtn}
+                    aria-current={idx === storyChapterIdx}
+                    onClick={() => selectStoryChapter(idx)}
+                  >
+                    <span className={s.creatorStopNum}>{idx + 1}</span>
+                    <div className={s.creatorStopBody}>
+                      <span className={s.storyTag}>
+                        {t(ch.tagZh, ch.tagJa, ch.tagEn)}
+                      </span>
+                      <div className={s.creatorStopHead}>
+                        <span>{t(ch.titleZh, ch.titleJa, ch.titleEn)}</span>
+                        <em>{ch.date}</em>
+                      </div>
+                      <div className={s.creatorStopPlace}>
+                        {t(ch.placeZh, ch.placeJa, ch.placeEn)}
+                      </div>
+                      <div className={s.creatorStopNote}>
+                        {t(ch.narrativeZh, ch.narrativeJa, ch.narrativeEn)}
+                      </div>
+                      <div className={s.storyImpact}>
+                        ★ {t(ch.impactZh, ch.impactJa, ch.impactEn)}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className={s.creatorFoot}>
+                <button
+                  type="button"
+                  className={s.ghostAction}
+                  disabled={storyChapterIdx <= 0}
+                  onClick={() => selectStoryChapter(storyChapterIdx - 1)}
+                >
+                  <ChevronLeft size={14} />
+                  <span>{t("上一章", "前章", "Prev")}</span>
+                </button>
+                <button
+                  type="button"
+                  className={s.storyAutoBtn}
+                  aria-pressed={playing}
+                  onClick={() => {
+                    if (!playing && storyChapterIdx >= activeStory.chapters.length - 1) {
+                      selectStoryChapter(0);
+                    }
+                    setPlaying((v) => !v);
+                  }}
+                >
+                  {playing ? <Pause size={12} /> : <Play size={12} />}
+                  <span>
+                    {playing
+                      ? t("暂停", "一時停止", "Pause")
+                      : t("自动播放", "自動再生", "Auto-play")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={s.primaryAction}
+                  disabled={storyChapterIdx >= activeStory.chapters.length - 1}
+                  onClick={() => selectStoryChapter(storyChapterIdx + 1)}
+                >
+                  <span>{t("下一章", "次章", "Next")}</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* Floating Master Creator Trajectory Card (点人溯作 · 巨匠の軌跡) */}
+          {activeCreator && (
+            <section
+              className={s.creatorCard}
+              aria-label={t(
+                "点人溯作 · 创作行迹",
+                "巨匠の軌跡・創作クロニクル",
+                "Master Creator Trajectory",
+              )}
+            >
+              <div className={s.creatorTop}>
+                <div className={s.creatorKickerRow}>
+                  <span className={s.creatorKicker}>
+                    {t("大师行迹", "巨匠の軌跡", "CREATOR CHRONICLE")}
+                  </span>
+                  <button
+                    type="button"
+                    className={s.creatorClose}
+                    aria-label={t("退出大师行迹", "巨匠の軌跡を閉じる", "Close creator chronicle")}
+                    onClick={() => {
+                      setCreatorId(null);
+                      setPlaying(false);
+                      setPanelHidden(false);
+                      overview();
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className={s.creatorTabs}>
+                  {CREATOR_CHRONICLES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={s.creatorTab}
+                      aria-pressed={c.id === activeCreator.id}
+                      onClick={() => openCreator(c.id, 0)}
+                    >
+                      {c[locale]}
+                    </button>
+                  ))}
+                </div>
+                <h2 className={s.creatorTitle}>
+                  {activeCreator[locale]}
+                  <span>{activeCreator.span}</span>
+                </h2>
+                <div className={s.creatorRole}>
+                  {t(activeCreator.roleZh, activeCreator.roleJa, activeCreator.roleEn)}
+                </div>
+                <p className={s.creatorBio}>
+                  {t(activeCreator.bioZh, activeCreator.bioJa, activeCreator.bioEn)}
+                </p>
+              </div>
+              <div className={s.creatorStops}>
+                {activeCreator.stops.map((stop, idx) => (
+                  <button
+                    key={`${activeCreator.id}-${idx}`}
+                    type="button"
+                    className={s.creatorStopBtn}
+                    aria-current={idx === creatorStopIdx}
+                    onClick={() => selectCreatorStop(idx)}
+                  >
+                    <span className={s.creatorStopNum}>{idx + 1}</span>
+                    <div className={s.creatorStopBody}>
+                      <div className={s.creatorStopHead}>
+                        <span>{t(stop.workZh, stop.workJa, stop.workEn)}</span>
+                        <em>{stop.date ?? stop.year}</em>
+                      </div>
+                      <div className={s.creatorStopPlace}>
+                        {t(stop.placeZh, stop.placeJa, stop.placeEn)}
+                      </div>
+                      <div className={s.creatorStopNote}>
+                        {t(stop.noteZh, stop.noteJa, stop.noteEn)}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className={s.creatorFoot}>
+                <button
+                  type="button"
+                  className={s.ghostAction}
+                  disabled={creatorStopIdx <= 0}
+                  onClick={() => selectCreatorStop(creatorStopIdx - 1)}
+                >
+                  <ChevronLeft size={14} />
+                  <span>{t("上一站", "前へ", "Prev")}</span>
+                </button>
+                <span className={s.filterCount} style={{ marginLeft: 0 }}>
+                  {creatorStopIdx + 1} / {activeCreator.stops.length}
+                </span>
+                <button
+                  type="button"
+                  className={s.primaryAction}
+                  disabled={creatorStopIdx >= activeCreator.stops.length - 1}
+                  onClick={() => selectCreatorStop(creatorStopIdx + 1)}
+                >
+                  <span>{t("下一站", "次へ", "Next")}</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* Floating Anime Geography Pinpoint Quiz Card (舆图小试 · 地図クイズ) */}
+          {quizActive && currentQuizItem && (
+            <section
+              className={s.quizCard}
+              aria-label={t(
+                "舆图小试 · 动漫圣地寻址",
+                "地図クイズ・アニメ聖地探索",
+                "Anime Geography Quiz",
+              )}
+            >
+              <div className={s.quizTop}>
+                <span className={s.quizPill}>
+                  {t("圣地寻址", "聖地クイズ", "GEOGRAPHY QUIZ")}
+                </span>
+                <span className={s.quizStep}>
+                  {t(
+                    `第 ${quizRound + 1} / ${ANIME_QUIZ_DECK.length} 题`,
+                    `第${quizRound + 1} / ${ANIME_QUIZ_DECK.length}問`,
+                    `Round ${quizRound + 1} / ${ANIME_QUIZ_DECK.length}`,
+                  )}
+                </span>
+                <span className={s.quizScore}>
+                  {t("得分", "スコア", "Score")} {quizScore}
+                </span>
+                <button
+                  type="button"
+                  className={s.creatorClose}
+                  aria-label={t("关闭测验", "クイズ終了", "Exit quiz")}
+                  onClick={() => {
+                    setQuizActive(false);
+                    setPanelHidden(false);
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              {quizDone ? (
+                <div className={s.quizRankBox}>
+                  <div>
+                    {t(
+                      `${ANIME_QUIZ_DECK.length} 轮挑战完成 · 总分 ${quizScore} / ${ANIME_QUIZ_DECK.length * 100}`,
+                      `全${ANIME_QUIZ_DECK.length}問完了・合計 ${quizScore} / ${ANIME_QUIZ_DECK.length * 100} 点`,
+                      `Finished · ${quizScore} / ${ANIME_QUIZ_DECK.length * 100} pts`,
+                    )}
+                  </div>
+                  <div className={s.quizRankTitle}>
+                    {getQuizRank(quizScore, ANIME_QUIZ_DECK.length * 100, locale)}
+                  </div>
+                  <div className={s.leadActions} style={{ justifyContent: "center" }}>
+                    <button
+                      type="button"
+                      className={s.primaryAction}
+                      onClick={startQuiz}
+                    >
+                      {t("再来一局", "もう一度挑戦", "Play again")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className={s.quizPrompt}>
+                    {t(
+                      `找出《${currentQuizItem.workZh}》（${currentQuizItem.year}）的舞台：${currentQuizItem.targetZh}`,
+                      `『${currentQuizItem.workJa}』（${currentQuizItem.year}年）の舞台「${currentQuizItem.targetJa}」を探す`,
+                      `Find "${currentQuizItem.targetEn}" from ${currentQuizItem.workEn} (${currentQuizItem.year})`,
+                    )}
+                  </div>
+                  <div className={s.quizClue}>
+                    {t(currentQuizItem.clueZh, currentQuizItem.clueJa, currentQuizItem.clueEn)}
+                  </div>
+                  {quizRevealed && quizLastKm !== null && (
+                    <div className={s.quizVerdict}>
+                      <strong>
+                        {t(
+                          `距离偏差 ${quizLastKm} 公里 · 本题 +${quizLastPts} 分`,
+                          `誤差 ${quizLastKm} km・獲得 +${quizLastPts} 点`,
+                          `${quizLastKm} km away · +${quizLastPts} pts`,
+                        )}
+                      </strong>
+                      <span>
+                        {t(currentQuizItem.factZh, currentQuizItem.factJa, currentQuizItem.factEn)}
+                      </span>
+                    </div>
+                  )}
+                  <div className={s.quizActions}>
+                    <span className={s.quizStep}>
+                      {!quizGuess
+                        ? t(
+                            "点击地图标记位置",
+                            "地図をクリックして位置を指定",
+                            "Click the map to place a pin",
+                          )
+                        : !quizRevealed
+                          ? t(
+                              "已标记位置",
+                              "位置を指定済",
+                              "Pin placed",
+                            )
+                          : ""}
+                    </span>
+                    {!quizRevealed ? (
+                      <button
+                        type="button"
+                        className={s.primaryAction}
+                        disabled={!quizGuess}
+                        onClick={confirmQuizGuess}
+                      >
+                        {t("确认位置", "確定", "Confirm")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={s.primaryAction}
+                        onClick={nextQuizRound}
+                      >
+                        {quizRound >= ANIME_QUIZ_DECK.length - 1
+                          ? t("查看结果", "結果を見る", "See result")
+                          : t("下一题", "次の問題", "Next")}
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          <AnimeAtlasMap
+            markers={markers}
+            selectedId={markedId}
+            onSelect={(id) => {
+              const place = placeById.get(id);
+              if (!place) return;
+              if (walking) {
+                const idx = activeRouteStops.findIndex((st) => st.id === id);
+                if (idx >= 0) selectStop(idx);
+                else openPlace(place);
+              } else {
+                openPlace(place);
+              }
+            }}
+            focus={focus}
+            relief={relief}
+            labelsVisible={labels}
+            arcsVisible={showArcs}
+            corridorsVisible={showCorridors}
+            fxEnabled={fxEnabled}
+            era={activeEra}
+            activeYear={displayYear}
+            imperialYear={imperialYear}
+            isHistory={isHistory}
+            callout={mapCallout}
+            arcs={constellationArcs}
+            creatorJourney={
+              activeCreator
+                ? {
+                    creator: activeCreator,
+                    stopIndex: creatorStopIdx,
+                    onSelectStop: selectCreatorStop,
+                  }
+                : null
+            }
+            storyJourney={
+              activeStory
+                ? {
+                    story: activeStory,
+                    chapterIndex: storyChapterIdx,
+                    onSelectChapter: selectStoryChapter,
+                  }
+                : null
+            }
+            quizOverlay={
+              quizActive && currentQuizItem
+                ? {
+                    active: true,
+                    guess: quizGuess,
+                    revealed: quizRevealed,
+                    target: currentQuizItem.coords,
+                    targetLabel: t(
+                      currentQuizItem.targetZh,
+                      currentQuizItem.targetJa,
+                      currentQuizItem.targetEn,
+                    ),
+                    onDropPin: (coords) => setQuizGuess(coords),
+                  }
+                : null
+            }
+            flightCoords={flightCoords}
+            onRecord={handleCalloutAction}
+            route={walking && !isHistory ? activeRoutePath : []}
+            routeDashed={Boolean(walking && !isHistory && activeRoute.isIntercity)}
+            walkProgress={walkProgress}
+            locale={locale}
+          />
+
+          {/* Legend (#map-key) with Phase Progress Dots + Studio Swatches */}
+          {!quizActive && (
+            <details open className={s.legend}>
+              <summary>
+                <span className={s.legendPhaseHead}>
+                  <span>
+                    {isHistory
+                      ? `${activeEra[locale]} · ${t("阶段", "第", "Phase ")}${activePhaseIdx + 1}/${activeEra.phases.length}${t("", "期", "")}`
+                      : `${t("圣地巡礼", "聖地巡礼", "Pilgrimage")} · ${walking ? activeRoute[locale] : `${places.length} ${t("处地标", "地点", "sites")}`}`}
+                  </span>
+                  {isHistory && (
+                    <span
+                      className={s.phaseDots}
+                      onClick={(e) => e.preventDefault()}
+                    >
+                      {activeEra.phases.map((ph, i) => (
+                        <button
+                          key={`${activeEra.id}-${ph.from}`}
+                          type="button"
+                          className={s.phaseDot}
+                          data-active={i === activePhaseIdx}
+                          title={`${ph.from}—${ph.to} · ${ph[locale]}`}
+                          aria-label={`${ph.from}–${ph.to}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            jumpYear(ph.from);
+                          }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </span>
+              </summary>
+              <div className={s.legendSub}>
+                {isHistory
+                  ? `${activePhase.from}—${activePhase.to} · ${activePhase[locale]}`
+                  : walking
+                    ? `${activeRoute[locale]} · ${formatRouteDistance(activeRoute, locale)}`
+                    : t(
+                        `横跨北海道至冲绳 ${places.length} 处动画制作社与故事舞台`,
+                        `北海道から沖縄まで${places.length}カ所の制作拠点と物語舞台`,
+                        `${places.length} Japanese anime studios & settings nationwide`,
+                      )}
+              </div>
+              {isHistory && (
+                <div className={s.studioSwatches}>
+                  {activeEra.featuredStudios.map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={s.studioSwatch}
+                      aria-pressed={studioFilter === st}
+                      onClick={() => applyStudioFilter(st)}
+                    >
+                      {localizeStudio(st, locale)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <ul>
+                <li>
+                  <i className={s.legendDotStudio} />
+                  {t("制作与采风", "制作・取材", "Production")}
+                </li>
+                <li>
+                  <i className={s.legendDotStage} />
+                  {t("作品舞台", "作品舞台", "Stage")}
+                </li>
+                <li>
+                  <i className={s.legendDotCulture} />
+                  {t("纪念文化", "記念文化", "Culture")}
+                </li>
+                <li>
+                  <i className={s.legendDotActive} />
+                  {t("当前聚焦", "注目地点", "Active")}
+                </li>
+                {walking && !isHistory && activeRoute.isIntercity && (
+                  <li>
+                    <i className={s.legendRail} />
+                    {t("城际联络（虚线）", "都市間連絡（破線）", "Transit hop")}
+                  </li>
+                )}
+                {showCorridors && displayYear >= 1964 && (
+                  <li>
+                    <i className={s.legendRail} />
+                    {t("新干线", "新幹線", "Shinkansen")}
+                  </li>
+                )}
+              </ul>
+            </details>
+          )}
+
+          <button
+            type="button"
+            className={s.fold}
+            onClick={() => setPanelHidden(!panelHidden)}
+            aria-expanded={!panelHidden}
+          >
+            <span className={s.foldArrow} aria-hidden="true">
+              {panelHidden ? "‹" : "›"}
+            </span>
+            <span className={s.foldLabel}>
+              {panelHidden
+                ? t("史志", "年表", "Records")
+                : t("全图", "全図", "Map")}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom Timeline Scrubber or Uji Walk Bar */}
+      {isHistory ? (
+        <div className={s.transport}>
+          <div className={s.controls}>
+            <button
+              type="button"
+              className={s.play}
+              aria-label={
+                playing
+                  ? t("暂停", "一時停止", "Pause")
+                  : t("播放年表", "年表を再生", "Play timeline")
+              }
+              aria-pressed={playing}
+              disabled={period.length < 2 || quizActive}
+              onClick={() => {
+                if (
+                  !activeCreator &&
+                  !activeStory &&
+                  !playing &&
+                  position === period.length - 1
+                ) {
+                  setEventId(period[0].id);
+                }
+                setPlaying(!playing);
+              }}
+            >
+              {playing ? <Pause size={16} /> : <Play size={16} />}
+            </button>
+            <button
+              type="button"
+              className={s.speed}
+              aria-label={t("切换播放速度", "再生速度を切替", "Change playback speed")}
+              onClick={() => setSpeed(speed === 1 ? 2 : speed === 2 ? 0.5 : 1)}
+            >
+              {speed}×
+            </button>
+            <button
+              type="button"
+              aria-pressed={narrating}
+              title={t("语音朗读", "音声読み上げ", "Read aloud")}
+              aria-label={t("朗读事件", "音声読み上げ", "Read event aloud")}
+              onClick={() => setNarrating(!narrating)}
+            >
+              <Volume2 size={14} />
+            </button>
+          </div>
+
+          <div className={s.scrubber}>
+            <div
+              className={s.bubble}
+              style={{
+                left: `clamp(115px, ${activePct}%, calc(100% - 115px))`,
+              }}
+            >
+              {activeStoryChapter
+                ? `${activeStoryChapter.date} · ${imperialYear} · ${t(activeStoryChapter.titleZh, activeStoryChapter.titleJa, activeStoryChapter.titleEn)}`
+                : activeCreatorStop
+                  ? `${activeCreatorStop.date ?? activeCreatorStop.year} · ${imperialYear} · ${t(activeCreatorStop.workZh, activeCreatorStop.workJa, activeCreatorStop.workEn)}`
+                  : `${active.date ?? active.year} · ${imperialYear} · ${activeWork[locale]}`}
+            </div>
+
+            <div className={s.bands} onDoubleClick={() => setCrop(null)}>
+              <div className={s.bandsInner}>
+                {decades
+                  .filter((y) => y + 9 >= from && y <= to)
+                  .map((y) => {
+                    const spanYears = Math.min(to, y + 9) - Math.max(y, from) + 1;
+                    const ratio = spanYears / (yearRange + 1);
+                    const isActiveDecade = Math.floor(displayYear / 10) * 10 === y;
+                    return (
+                      <span
+                        key={y}
+                        className={s.bandCell}
+                        data-active={isActiveDecade}
+                        data-narrow={ratio < 0.045}
+                        title={`${y}${t("年代", "年代", "s")}`}
+                        style={{
+                          flex: spanYears,
+                          background: DECADE_COLORS[y] ?? "#8d6d53",
+                        }}
+                      >
+                        {y}
+                        {t("年代", "年代", "s")}
+                      </span>
+                    );
+                  })}
+              </div>
+
+              {yearHistogram.map((bar) => (
+                <i
+                  key={bar.year}
+                  className={s.eventDot}
+                  data-active={bar.year === displayYear}
+                  style={{
+                    left: `${((bar.year - from) / yearRange) * 100}%`,
+                    height: `${bar.height}px`,
+                  }}
+                />
+              ))}
+
+              <div
+                className={s.playhead}
+                style={{ left: `${activePct}%` }}
+                aria-hidden="true"
+              />
+
+              <input
+                type="range"
+                min={from}
+                max={to}
+                value={displayYear}
+                disabled={period.length < 2 || quizActive}
+                aria-label={t("浏览编年事件", "編年イベントを移動", "Browse chronological events")}
+                aria-valuetext={`${displayYear} · ${activeWork[locale]}`}
+                onChange={(e) => {
+                  if (creatorId) setCreatorId(null);
+                  if (storyId) setStoryId(null);
+                  jumpYear(Number(e.target.value));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    const nextIdx = Math.min(
+                      period.length - 1,
+                      Math.max(0, position + (e.key === "ArrowRight" ? 1 : -1)),
+                    );
+                    chooseEvent(period[nextIdx]);
+                  }
+                }}
+              />
+
+              {from < to &&
+                (["start", "end"] as const).map((side) => (
+                  <TimeEdge
+                    key={side}
+                    side={side}
+                    from={from}
+                    to={to}
+                    years={spanEvents.map((event) => event.year)}
+                    locale={locale}
+                    onCrop={(year) => cropYear(side, year)}
+                    onReset={() => setCrop(null)}
+                  />
+                ))}
+            </div>
+
+            <div className={s.ticks}>
+              {timelineTicks.map((yr) => (
+                <span
+                  key={yr}
+                  style={{ left: `${((yr - from) / yearRange) * 100}%` }}
+                >
+                  {yr}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className={s.stepper}>
+            {crop && (
+              <button
+                type="button"
+                aria-label={t("恢复完整时间轴", "全期間に戻す", "Reset timeline range")}
+                onClick={() => setCrop(null)}
+              >
+                <X size={13} />
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={t("上一个事件", "前の出来事", "Previous event")}
+              disabled={position <= 0 || quizActive}
+              onClick={() => chooseEvent(period[position - 1])}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <input
+              aria-label={t("输入年份", "西暦年を入力", "Enter year")}
+              type="number"
+              key={displayYear}
+              defaultValue={displayYear}
+              min={from}
+              max={to}
+              disabled={quizActive}
+              onBlur={(e) => {
+                const target = jumpYear(Number(e.target.value));
+                e.target.value = String(target.year);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+            />
+            <button
+              type="button"
+              aria-label={t("下一个事件", "次の出来事", "Next event")}
+              disabled={position >= period.length - 1 || quizActive}
+              onClick={() => chooseEvent(period[position + 1])}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        </div>
+      ) : walking && activeWalkStop ? (
+        <div className={s.walkControl}>
+          <button
+            type="button"
+            aria-label={t("上一站", "前の地点", "Previous stop")}
+            disabled={walkIndex <= 0}
+            onClick={() => selectStop(walkIndex - 1)}
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <button
+            type="button"
+            className={s.walkStopPill}
+            onClick={() => showRecord({ kind: "place", id: activeWalkStop.id })}
+          >
+            <span>
+              {Math.max(1, walkIndex + 1)} / {activeRouteStops.length}
+            </span>
+            {activeWalkStop[locale]}
+            {UJI_STOP_META[activeWalkStop.id] && (
+              <small>
+                (
+                {locale === "zh"
+                  ? UJI_STOP_META[activeWalkStop.id].kmZh
+                  : UJI_STOP_META[activeWalkStop.id].km}
+                )
+              </small>
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label={t("下一站", "次の地点", "Next stop")}
+            disabled={walkIndex >= activeRouteStops.length - 1}
+            onClick={() => selectStop(walkIndex + 1)}
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Opaque Frosted Glass Detail Drawer (Archive / Dossier / Place Genealogy) */}
+      <dialog
+        className={s.drawer}
+        ref={dialog}
+        aria-labelledby="anime-record"
+        onCancel={(e) => {
+          if (lightboxWork) {
+            e.preventDefault();
+            setLightboxWork(null);
+          }
+        }}
+        onClose={() => {
+          setLightboxWork(null);
+          if (!dialog.current?.open) setRecord(null);
+        }}
+        onClick={(e) => {
+          if (e.target === dialog.current) {
+            setLightboxWork(null);
+            setRecord(null);
+          }
+        }}
+      >
+        <div className={s.drawerInner}>
+          <div className={s.drawerBar}>
+            <span className={s.drawerKicker}>
+              {record?.kind === "catalog"
+                ? `${t("作品目录", "作品目録", "CATALOGUE")} · ${catalogItems.length} / ${works.length}${bgmArchive ? " · Bangumi" : ""}`
+                : currentWork
+                  ? t("作品档案", "作品アーカイブ", "TITLE RECORD")
+                  : t("地点档案", "スポット詳細", "PLACE ARCHIVE")}
+            </span>
+            <button
+              type="button"
+              autoFocus
+              aria-label={t("关闭档案", "閉じる", "Close record")}
+              onClick={() => setRecord(null)}
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          {record?.kind === "catalog" && (
+            <>
+              <h2 id="anime-record">
+                {t("全部作品", "作品一覧", "All Titles")}
+              </h2>
+              <input
+                className={s.catalogSearch}
+                type="search"
+                value={catalogQuery}
+                onChange={(e) => {
+                  setCatalogQuery(e.target.value);
+                  setCatalogLimit(80);
+                }}
+                aria-label={t("筛选作品目录", "作品目録を絞り込む", "Filter title catalogue")}
+                placeholder={t(
+                  "搜索片名、导演、制作公司或年份",
+                  "作品名・監督・制作会社・年で検索",
+                  "Filter by title, director, studio, or year",
+                )}
+              />
+              <div className={s.catalogToolbar}>
+                {(["", "TV", "Movie", "OVA", "ONA", "Short"] as const).map((fmt) => (
+                  <button
+                    key={fmt || "all"}
+                    type="button"
+                    className={s.catalogTab}
+                    aria-pressed={catalogFormat === fmt}
+                    onClick={() => {
+                      setCatalogFormat(fmt);
+                      setCatalogLimit(80);
+                    }}
+                  >
+                    {fmt ? FORMAT_LABELS[fmt]?.[locale] ?? fmt : t("全部", "すべて", "All")}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={s.catalogTab}
+                  aria-pressed={catalogSort === "score"}
+                  onClick={() =>
+                    setCatalogSort((cur) => (cur === "year" ? "score" : "year"))
+                  }
+                >
+                  {catalogSort === "score"
+                    ? t("按评分 ↓", "高評価順 ↓", "Top rated ↓")
+                    : t("按年份 ↑", "年代順 ↑", "By year ↑")}
+                </button>
+              </div>
+              {catalogItems.slice(0, catalogLimit).map((work) => (
+                <button
+                  type="button"
+                  key={work.id}
+                  className={s.placeRow}
+                  onClick={() => showRecord({ kind: "work", id: work.id })}
+                >
+                  <WorkPoster
+                    work={work}
+                    locale={locale}
+                    year={earliestYear.get(work.id)}
+                    size="thumb"
+                  />
+                  <span>
+                    {work[locale]}
+                    <span className={s.catalogMeta}>
+                      {[
+                        localizeStudio(work.studio, locale),
+                        localizePeople(work.director, locale),
+                        work.format ? FORMAT_LABELS[work.format]?.[locale] : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <small>
+                    {work.score ? `★${work.score.toFixed(1)} · ` : ""}
+                    {earliestYear.get(work.id)}
+                  </small>
+                </button>
+              ))}
+              {catalogItems.length > catalogLimit && (
+                <button
+                  type="button"
+                  className={s.windowBtn}
+                  onClick={() => setCatalogLimit((n) => n + 100)}
+                >
+                  {t(
+                    `加载更多（剩余 ${catalogItems.length - catalogLimit} 部）`,
+                    `さらに読み込む（残り${catalogItems.length - catalogLimit}作品）`,
+                    `Load more (${catalogItems.length - catalogLimit} remaining)`,
+                  )}
+                </button>
+              )}
+              {catalogItems.length === 0 && (
+                <p role="status">
+                  {t("没有匹配的作品。", "該当する作品がありません。", "No matching titles.")}
+                </p>
+              )}
+            </>
+          )}
+
+          {currentWork && (
+            <>
+              {/* Cinema Hero Stage: Ambient Blurred Backdrop + Framed Key-Visual Poster */}
+              <div className={s.dossierHero}>
+                {(currentWork.posterLarge ?? currentWork.poster) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={currentWork.poster ?? currentWork.posterLarge}
+                    alt=""
+                    aria-hidden="true"
+                    className={s.dossierBackdrop}
+                    referrerPolicy="no-referrer"
+                  />
+                )}
+                <div className={s.dossierScrim} aria-hidden="true" />
+                <WorkPoster
+                  work={currentWork}
+                  locale={locale}
+                  year={earliestYear.get(currentWork.id)}
+                  size="hero"
+                  onClick={
+                    currentWork.posterLarge ?? currentWork.poster
+                      ? () => setLightboxWork(currentWork)
+                      : undefined
+                  }
+                />
+                <div className={s.dossierHeroMeta}>
+                  <div className={s.leadMetaRow}>
+                    {currentWork.format && (
+                      <span className={s.formatPill}>
+                        {FORMAT_LABELS[currentWork.format]?.[locale] ?? currentWork.format}
+                      </span>
+                    )}
+                    {currentWork.season && (
+                      <span className={s.formatPill}>
+                        {SEASON_LABELS[currentWork.season]?.[locale]}
+                      </span>
+                    )}
+                    {currentWork.score && (
+                      <span className={s.scorePill}>
+                        <Star size={10} fill="currentColor" />
+                        {currentWork.score.toFixed(1)}
+                      </span>
+                    )}
+                  </div>
+                  <h2 id="anime-record">{currentWork[locale]}</h2>
+                  {(() => {
+                    const sub =
+                      locale === "zh"
+                        ? currentWork.ja
+                        : locale === "ja"
+                          ? currentWork.en &&
+                              currentWork.en !== currentWork.ja &&
+                              !/[\u4e00-\u9fff\u3040-\u30ff]/.test(currentWork.en)
+                            ? currentWork.en
+                            : ""
+                          : currentWork.ja && currentWork.ja !== currentWork.en
+                            ? currentWork.ja
+                            : "";
+                    return sub ? (
+                      <p className={s.original} lang={locale === "ja" ? "en" : "ja"} style={{ margin: 0 }}>
+                        {sub}
+                      </p>
+                    ) : null;
+                  })()}
+                </div>
+              </div>
+
+              {/* Multi-Platform Authoritative Ratings & Direct Links (Douban · IMDb · Bangumi · AniList · MAL · TMDB · Wiki) */}
+              <h3>{t("评分与链接", "評価・外部リンク", "RATINGS & LINKS")}</h3>
+              <div className={s.ratingMatrix}>
+                <a
+                  className={s.ratingCard}
+                  href={
+                    currentWork.dbId
+                      ? `https://movie.douban.com/subject/${currentWork.dbId}/`
+                      : `https://search.douban.com/movie/subject_search?search_text=${encodeURIComponent(currentWork.zh)}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span className={s.ratingCardHead}>
+                    <span className={s.ratingBrand}>
+                      <i className={s.ratingDot} style={{ background: "#007722" }} />
+                      {t("豆瓣", "Douban（中国）", "Douban")}
+                    </span>
+                    <ExternalLink size={11} />
+                  </span>
+                  <span className={s.ratingScoreRow}>
+                    <strong className={s.ratingScoreNum}>
+                      {currentWork.dbScore ? currentWork.dbScore.toFixed(1) : "—"}
+                    </strong>
+                    <span className={s.ratingScoreSub}>
+                      {currentWork.dbVotes
+                        ? formatVotes(currentWork.dbVotes, locale)
+                        : currentWork.dbId
+                          ? t("查看条目", "ページを見る", "View page")
+                          : t("搜索条目", "検索する", "Search")}
+                    </span>
+                  </span>
+                </a>
+
+                <a
+                  className={s.ratingCard}
+                  href={
+                    currentWork.imdbId
+                      ? `https://www.imdb.com/title/${currentWork.imdbId}/`
+                      : `https://www.imdb.com/find/?q=${encodeURIComponent(currentWork.en || currentWork.ja)}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span className={s.ratingCardHead}>
+                    <span className={s.ratingBrand}>
+                      <i className={s.ratingDot} style={{ background: "#d6a400" }} />
+                      IMDb
+                    </span>
+                    <ExternalLink size={11} />
+                  </span>
+                  <span className={s.ratingScoreRow}>
+                    <strong className={s.ratingScoreNum}>
+                      {currentWork.imdbScore ? currentWork.imdbScore.toFixed(1) : "—"}
+                    </strong>
+                    <span className={s.ratingScoreSub}>
+                      {currentWork.imdbVotes
+                        ? formatVotes(currentWork.imdbVotes, locale)
+                        : currentWork.imdbId
+                          ? t("查看条目", "ページを見る", "View page")
+                          : t("搜索条目", "検索する", "Search")}
+                    </span>
+                  </span>
+                </a>
+
+                {currentWork.bgmId && (
+                  <a
+                    className={s.ratingCard}
+                    href={`https://bgm.tv/subject/${currentWork.bgmId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span className={s.ratingCardHead}>
+                      <span className={s.ratingBrand}>
+                        <i className={s.ratingDot} style={{ background: "#f09199" }} />
+                        {t("番组计划", "Bangumi", "Bangumi")}
+                      </span>
+                      <ExternalLink size={11} />
+                    </span>
+                    <span className={s.ratingScoreRow}>
+                      <strong className={s.ratingScoreNum}>
+                        {currentWork.score ? currentWork.score.toFixed(1) : "—"}
+                      </strong>
+                      <span className={s.ratingScoreSub}>
+                        {currentWork.bgmRank
+                          ? t(
+                              `全站第 ${currentWork.bgmRank} 名`,
+                              `順位 #${currentWork.bgmRank}`,
+                              `Rank #${currentWork.bgmRank}`,
+                            )
+                          : formatVotes(currentWork.bgmVotes, locale) ||
+                            t("查看条目", "ページを見る", "View page")}
+                      </span>
+                    </span>
+                  </a>
+                )}
+
+                {currentWork.alId && (
+                  <a
+                    className={s.ratingCard}
+                    href={`https://anilist.co/anime/${currentWork.alId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span className={s.ratingCardHead}>
+                      <span className={s.ratingBrand}>
+                        <i className={s.ratingDot} style={{ background: "#02a9ff" }} />
+                        {t("动画资料库", "AniList", "AniList")}
+                      </span>
+                      <ExternalLink size={11} />
+                    </span>
+                    <span className={s.ratingScoreRow}>
+                      <strong className={s.ratingScoreNum}>
+                        {currentWork.alScore ? `${(currentWork.alScore / 10).toFixed(1)}` : "—"}
+                      </strong>
+                      <span className={s.ratingScoreSub}>
+                        {currentWork.alScore
+                          ? t(`好评率 ${currentWork.alScore}%`, `評価 ${currentWork.alScore}%`, `${currentWork.alScore}% score`)
+                          : t("查看条目", "ページを見る", "View page")}
+                      </span>
+                    </span>
+                  </a>
+                )}
+              </div>
+
+              {currentWork.dbHonors && currentWork.dbHonors.length > 0 && (
+                <div className={s.honorRibbon}>
+                  {currentWork.dbHonors.map((honor) => (
+                    <span key={honor} className={s.honorBadge}>
+                      ★ {localizeDbHonor(honor, locale)}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {(currentWork.malId || currentWork.tmdb || currentWork.wikiZh || currentWork.site) && (
+                <div className={s.extLinksRow}>
+                  {currentWork.malId && (
+                    <a
+                      className={s.extLinkPill}
+                      href={`https://myanimelist.net/anime/${currentWork.malId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <span>{t("国际动画榜", "MyAnimeList", "MyAnimeList")}</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  )}
+                  {currentWork.tmdb && (
+                    <a
+                      className={s.extLinkPill}
+                      href={`https://www.themoviedb.org/${currentWork.tmdb}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <span>{t("影视库", "TMDB", "TMDB")}</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  )}
+                  {currentWork.wikiZh && (
+                    <a
+                      className={s.extLinkPill}
+                      href={currentWork.wikiZh}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <span>{t("维基百科", "Wikipedia (中文)", "Wikipedia (ZH)")}</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  )}
+                  {currentWork.site && (
+                    <a
+                      className={s.extLinkPill}
+                      href={currentWork.site}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <span>{t("官方网站", "公式サイト", "Official Site")}</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <dl className={s.factGrid} style={{ marginTop: 14 }}>
+                {formatBroadcastSpan(
+                  currentWork.premiere,
+                  currentWork.endDate,
+                  currentWork.status,
+                  locale,
+                ) && (
+                  <div className={s.factItem}>
+                    <dt>{t("放送 / 公映", "放送・公開", "BROADCAST")}</dt>
+                    <dd>
+                      {formatBroadcastSpan(
+                        currentWork.premiere,
+                        currentWork.endDate,
+                        currentWork.status,
+                        locale,
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {formatRuntimeSpec(currentWork, locale) && (
+                  <div className={s.factItem}>
+                    <dt>{t("集数 / 片长", "話数・尺", "RUNTIME")}</dt>
+                    <dd>{formatRuntimeSpec(currentWork, locale)}</dd>
+                  </div>
+                )}
+                {currentWork.studio && (
+                  <div className={s.factItem}>
+                    <dt>{t("制作公司", "制作会社", "STUDIO")}</dt>
+                    <dd>
+                      <button
+                        type="button"
+                        className={s.studioLink}
+                        onClick={() => applyStudioFilter(currentWork.studio!)}
+                      >
+                        {localizeStudio(currentWork.studio, locale)}
+                      </button>
+                    </dd>
+                  </div>
+                )}
+                {localizePeople(currentWork.director, locale) && (
+                  <div className={s.factItem}>
+                    <dt>{t("导演", "監督", "DIRECTOR")}</dt>
+                    <dd>{localizePeople(currentWork.director, locale)}</dd>
+                  </div>
+                )}
+                {currentWork.sourceMat && SOURCE_MATERIAL_LABELS[currentWork.sourceMat] && (
+                  <div className={s.factItem}>
+                    <dt>{t("原作类型", "原作区分", "SOURCE")}</dt>
+                    <dd>{SOURCE_MATERIAL_LABELS[currentWork.sourceMat][locale]}</dd>
+                  </div>
+                )}
+                {localizePeople(currentWork.orig, locale) && (
+                  <div className={s.factItem}>
+                    <dt>{t("原作", "原作", "ORIGINAL")}</dt>
+                    <dd title={localizePeople(currentWork.orig, locale)}>
+                      {localizePeople(currentWork.orig, locale)}
+                    </dd>
+                  </div>
+                )}
+                {localizePeople(currentWork.music, locale) && (
+                  <div className={s.factItem}>
+                    <dt>{t("音乐", "音楽", "MUSIC")}</dt>
+                    <dd title={localizePeople(currentWork.music, locale)}>
+                      {localizePeople(currentWork.music, locale)}
+                    </dd>
+                  </div>
+                )}
+                {currentWork.bgmVotes && currentWork.bgmVotes > 0 && (
+                  <div className={s.factItem}>
+                    <dt>{t("评分人数", "Bangumi評価数", "BANGUMI VOTES")}</dt>
+                    <dd>{formatVotes(currentWork.bgmVotes, locale)}</dd>
+                  </div>
+                )}
+              </dl>
+
+              {((currentWork.genres && currentWork.genres.length > 0) ||
+                (locale === "zh" && currentWork.tags && currentWork.tags.length > 0)) && (
+                <div className={s.genreRow} style={{ marginTop: 8 }}>
+                  {(currentWork.genres ?? []).map((g) => (
+                    <span key={g} className={s.genreChip}>
+                      {GENRE_LABELS[g]?.[locale] ?? g}
+                    </span>
+                  ))}
+                  {locale === "zh" &&
+                    (currentWork.tags ?? [])
+                      .filter(
+                        (tg) =>
+                          !(currentWork.genres ?? []).some(
+                            (g) => GENRE_LABELS[g]?.zh === tg,
+                          ),
+                      )
+                      .map((tg) => (
+                        <span key={`tg-${tg}`} className={s.genreChip}>
+                          #{tg}
+                        </span>
+                      ))}
+                </div>
+              )}
+
+              {(() => {
+                const localizedCast = localizeCast(currentWork.cast, locale);
+                if (localizedCast.length === 0) return null;
+                return (
+                  <>
+                    <h3>{t("主要声优", "主要キャスト", "VOICE CAST")}</h3>
+                    <div className={s.castStrip}>
+                      {localizedCast.map((actor) => (
+                        <span key={actor} className={s.castChip}>
+                          {actor}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                );
+              })()}
+
+              {(() => {
+                const synopsisText =
+                  locale === "zh"
+                    ? currentWork.summaryZh
+                    : locale === "en"
+                      ? currentWork.summaryEn
+                      : currentWork.summaryJa ||
+                        timeline
+                          .filter((event) => event.work === currentWork.id && event.ja)
+                          .map((event) => pickEventText(event.zh, event.ja, event.en, "ja"))
+                          .slice(0, 2)
+                          .join(" ");
+                if (!synopsisText) return null;
+                return (
+                  <>
+                    <h3>{t("剧情简介", "あらすじ", "SYNOPSIS")}</h3>
+                    <p className={s.synopsisFull}>{synopsisText}</p>
+                  </>
+                );
+              })()}
+
+              <h3>{t("编年记录", "編年記録", "CHRONOLOGY")}</h3>
+              {timeline
+                .filter((event) => event.work === currentWork.id)
+                .map((event) => (
+                  <div key={event.id} className={s.entry}>
+                    <button type="button" onClick={() => openEvent(event)}>
+                      <b>{event.date ?? event.year}</b>{" "}
+                      {pickEventText(event.zh, event.ja, event.en, locale)}
+                    </button>
+                    <Source href={event.source} locale={locale} />
+                  </div>
+                ))}
+              {currentWorkPlaces.length > 0 && (
+                <h3>
+                  {t(
+                    `关联地点 · ${currentWorkPlaces.length} 处`,
+                    `関連スポット・${currentWorkPlaces.length}カ所`,
+                    `PLACES (${currentWorkPlaces.length})`,
+                  )}
+                </h3>
+              )}
+              {currentWorkPlaces.map((place) => {
+                const spots = placeSpots(place, locale);
+                const rel = getPlaceRelationForWork(place, currentWork.id);
+                return (
+                  <div key={place.id} className={s.workPlaceBlock}>
+                    <button
+                      type="button"
+                      className={s.placeRow}
+                      onClick={() => {
+                        setMode("pilgrimage");
+                        setWalking(false);
+                        setWorkFilter("");
+                        setRegionFilter("");
+                        setCity("");
+                        setPlaceKindFilter("all");
+                        openPlace(place);
+                      }}
+                    >
+                      <span className={s.kindDot} data-kind={place.kind} aria-hidden="true" />
+                      <span>
+                        {place[locale]}
+                        <span className={s.catalogMeta}>
+                          {placeRegion(place, locale)} ·{" "}
+                          {place.public
+                            ? placeDuration(place, locale)
+                            : t("非公开 / 仅外部观察", "非公開・外観のみ", "Exterior only")}
+                        </span>
+                      </span>
+                      <small>
+                        {rel
+                          ? RELATION_LABELS[rel.relation][locale]
+                          : PLACE_KIND_LABELS[place.kind][locale]}
+                      </small>
+                    </button>
+                    {rel && (
+                      <div className={s.relationEvidenceBar}>
+                        <span className={s.relationPill} data-rel={rel.relation}>
+                          {RELATION_LABELS[rel.relation][locale]}
+                          {rel.year ? ` · ${rel.year}` : ""}
+                        </span>
+                        <span className={s.relationNoteText}>
+                          {relationNote(rel, locale)}
+                        </span>
+                        <Source href={rel.source} locale={locale} />
+                      </div>
+                    )}
+                    {spots.length > 0 && (
+                      <div className={s.spotsBox} style={{ marginTop: 4, marginBottom: 8 }}>
+                        <div className={s.spotsTitle}>
+                          {t("打卡与观察点", "観察・立ち寄りポイント", "KEY SPOTS")}
+                        </div>
+                        <ul className={s.spotsList}>
+                          {spots.slice(0, 4).map((sp) => (
+                            <li key={sp}>{sp}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {currentWorkRoutes.length > 0 && (
+                <>
+                  <h3>{t("可走的主题路线", "関連巡礼・制作史ルート", "CURATED ROUTES")}</h3>
+                  <div className={s.placeRouteList}>
+                    {currentWorkRoutes.map(({ route, matchedCount }) => (
+                      <button
+                        key={route.id}
+                        type="button"
+                        className={s.placeRouteBtn}
+                        onClick={() => startRoute(route.id)}
+                      >
+                        <Route size={14} aria-hidden="true" />
+                        <span className={s.placeRouteText}>
+                          <strong>{route[locale]}</strong>
+                          <small>
+                            {ROUTE_CATEGORY_LABELS[route.category][locale]} ·{" "}
+                            {t(
+                              `含本作 ${matchedCount} 站 / 共 ${route.stops.length} 站`,
+                              `本作${matchedCount}地点 / 全${route.stops.length}地点`,
+                              `${matchedCount} of ${route.stops.length} stops`,
+                            )}{" "}
+                            · {formatRouteDistance(route, locale)}
+                          </small>
+                        </span>
+                        <ChevronRight size={14} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {currentWorkPlaces.length > 0 && (
+                <div className={s.leadActions} style={{ marginTop: 18 }}>
+                  <button
+                    type="button"
+                    className={s.primaryAction}
+                    onClick={() => exploreStages(currentWork)}
+                  >
+                    <Compass size={15} />
+                    <span>{t("在地图查看全部关联地点", "地図で関連地点を見る", "View all places on map")}</span>
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Pilgrimage Site & Studio Dossier */}
+          {currentPlace && (
+            <>
+              <div className={s.placeBadgeRow}>
+                <span className={s.placeRegionPill}>
+                  <MapPin size={11} aria-hidden="true" />
+                  {placeRegion(currentPlace, locale)}
+                </span>
+                <span className={s.kindBadge} data-kind={currentPlace.kind}>
+                  {PLACE_KIND_LABELS[currentPlace.kind][locale]}
+                </span>
+                <span className={s.formatPill}>
+                  {currentPlace.precision === "site"
+                    ? t("精确点位", "ピンポイント", "Exact spot")
+                    : currentPlace.precision === "district"
+                      ? t("街区范围", "エリア範囲", "District")
+                      : t("城市级参考", "都市レベル", "City-level")}
+                </span>
+                <span className={s.formatPill}>
+                  {currentPlace.public
+                    ? t("公开可访", "公開施設・公道", "Publicly accessible")
+                    : t("非公开 · 仅外部观察", "非公開・外観のみ", "Non-public / exterior only")}
+                </span>
+              </div>
+
+              {currentPlace.precision === "city" && (
+                <div className={s.cityPrecisionNotice} role="note">
+                  <Info size={13} aria-hidden="true" />
+                  <span>
+                    {t(
+                      "城市级定位说明：当前公开证据仅确证至该市域，图钉标注为城市参考坐标，并非单一建筑物精确位置。",
+                      "都市レベルの注記：現時点の公式根拠は市域単位のため、ピンは都市代表座標を示します。",
+                      "City-level precision: Verified sources confirm this municipality rather than a single building; the pin marks a city reference point.",
+                    )}
+                  </span>
+                </div>
+              )}
+
+              <h2 id="anime-record" className={s.placeDrawerTitle}>
+                {currentPlace[locale]}
+              </h2>
+
+              <div className={s.placeCoordRow}>
+                <span className={s.original} style={{ margin: 0 }}>
+                  <span lang="ja">{currentPlace.ja}</span> ·{" "}
+                  {t(
+                    `东经 ${currentPlace.coords[0].toFixed(3)}° · 北纬 ${currentPlace.coords[1].toFixed(3)}°`,
+                    `東経 ${currentPlace.coords[0].toFixed(3)}°・北緯 ${currentPlace.coords[1].toFixed(3)}°`,
+                    `${currentPlace.coords[0].toFixed(3)}°E, ${currentPlace.coords[1].toFixed(3)}°N`,
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className={s.copyCoordBtn}
+                  onClick={() => copyPlaceCoords(currentPlace)}
+                >
+                  {copiedPlaceId === currentPlace.id ? (
+                    <>
+                      <Check size={12} aria-hidden="true" />
+                      <span>{t("已复制", "コピー済", "Copied")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={12} aria-hidden="true" />
+                      <span>{t("复制坐标", "座標コピー", "Copy coords")}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Real-World Pilgrimage Photo Gallery */}
+              <PlaceGallery
+                key={`drawer-${currentPlace.id}`}
+                place={currentPlace}
+                photos={getPlacePhotos(currentPlace.id)}
+                locale={locale}
+                onOpenLightbox={openPhotoLightbox}
+              />
+
+              {/* Practical Travel Fact Grid */}
+              <dl className={s.placeFactGrid}>
+                <div className={`${s.placeFactItem} ${s.placeFactFull}`}>
+                  <dt>
+                    <TrainFront size={12} aria-hidden="true" />
+                    <span>{t("交通方式", "アクセス", "ACCESS")}</span>
+                  </dt>
+                  <dd>{placeAccess(currentPlace, locale)}</dd>
+                </div>
+                <div className={s.placeFactItem}>
+                  <dt>
+                    <Clock size={12} aria-hidden="true" />
+                    <span>{t("建议时长", "所要目安", "DURATION")}</span>
+                  </dt>
+                  <dd>{placeDuration(currentPlace, locale)}</dd>
+                </div>
+                <div className={s.placeFactItem}>
+                  <dt>
+                    <Calendar size={12} aria-hidden="true" />
+                    <span>{t("最佳季节", "ベストシーズン", "BEST SEASON")}</span>
+                  </dt>
+                  <dd>{placeSeason(currentPlace, locale)}</dd>
+                </div>
+                <div className={s.placeFactItem}>
+                  <dt>
+                    <MapPin size={12} aria-hidden="true" />
+                    <span>{t("所在城市", "所在都市", "CITY")}</span>
+                  </dt>
+                  <dd>{placeCity(currentPlace, locale)}</dd>
+                </div>
+                <div className={s.placeFactItem}>
+                  <dt>
+                    <BookOpen size={12} aria-hidden="true" />
+                    <span>{t("收录作品", "関連作品", "TITLES")}</span>
+                  </dt>
+                  <dd>
+                    {t(
+                      `${currentPlace.workIds.length} 部关联作品`,
+                      `${currentPlace.workIds.length} 作品`,
+                      `${currentPlace.workIds.length} linked titles`,
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              {/* Quick Navigation & City Actions */}
+              <div className={s.leadActions} style={{ marginTop: 12 }}>
+                <a
+                  className={s.primaryAction}
+                  href={
+                    currentPlace.public
+                      ? `https://www.google.com/maps/dir/?api=1&destination=${currentPlace.coords[1]},${currentPlace.coords[0]}&travelmode=${currentPlace.precision === "site" ? "walking" : "transit"}`
+                      : `https://www.google.com/maps/search/?api=1&query=${currentPlace.coords[1]},${currentPlace.coords[0]}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Navigation size={14} />
+                  <span>
+                    {!currentPlace.public && currentPlace.kind === "creation"
+                      ? t("查看街区位置", "周辺地図を見る", "View area on map")
+                      : currentPlace.precision === "site"
+                        ? t("步行导航", "徒歩ルート", "Walking directions")
+                        : t("地图导航", "ルート案内", "Map directions")}
+                  </span>
+                  <ExternalLink size={12} />
+                </a>
+                <button
+                  type="button"
+                  className={s.ghostAction}
+                  onClick={() => {
+                    const ids = new Set(
+                      places
+                        .filter((place) => place.cityEn === currentPlace.cityEn)
+                        .flatMap((place) => place.workIds),
+                    );
+                    const first = timeline.find((event) => ids.has(event.work));
+                    if (first) {
+                      openEvent(first);
+                      setHistoryCity(currentPlace.cityEn);
+                      center(currentPlace, 10.5);
+                    }
+                  }}
+                >
+                  <BookOpen size={14} />
+                  <span>
+                    {t("同城作品", "この都市の作品", "Same-city titles")}
+                  </span>
+                </button>
+              </div>
+
+              {/* Overview & Scene-to-Reality Research */}
+              <p className={s.synopsisFull} style={{ marginTop: 14 }}>
+                {placeDetail(currentPlace, locale)}
+              </p>
+
+              {placeSceneNote(currentPlace, locale) && (
+                <section className={s.placeResearchCard}>
+                  <div className={s.placeCardTitle}>
+                    <Camera size={13} aria-hidden="true" />
+                    <span>{t("实景考据", "実景考証・舞台メモ", "SCENE & LOCATION NOTES")}</span>
+                  </div>
+                  <p className={s.placeCardBody}>{placeSceneNote(currentPlace, locale)}</p>
+                </section>
+              )}
+
+              {placeProductionNote(currentPlace, locale) && (
+                <section className={s.placeProductionCard}>
+                  <div className={s.placeCardTitle}>
+                    <Sparkles size={13} aria-hidden="true" />
+                    <span>{t("创作与制作档案", "制作・取材記録", "PRODUCTION & SCOUTING RECORD")}</span>
+                  </div>
+                  <p className={s.placeCardBody}>{placeProductionNote(currentPlace, locale)}</p>
+                </section>
+              )}
+
+              {placeHistoryNote(currentPlace, locale) && (
+                <section className={s.placeHistoryCard}>
+                  <div className={s.placeCardTitle}>
+                    <Calendar size={13} aria-hidden="true" />
+                    <span>{t("历史沿革与迁址记录", "沿革・移転・閉館記録", "HISTORICAL TIMELINE")}</span>
+                  </div>
+                  <p className={s.placeCardBody}>{placeHistoryNote(currentPlace, locale)}</p>
+                </section>
+              )}
+
+              {/* Numbered Check-in Camera Spots with Direct Map Links */}
+              {placeSpots(currentPlace, locale).length > 0 && (
+                <section className={s.spotsBox} style={{ marginTop: 14 }}>
+                  <div className={s.spotsHeadRow}>
+                    <span className={s.spotsTitle} style={{ marginBottom: 0 }}>
+                      {t("打卡机位", "立ち寄りスポット", "KEY CHECK-IN SPOTS")}
+                    </span>
+                    <span className={s.spotsCount}>
+                      {placeSpots(currentPlace, locale).length} {t("处", "カ所", "spots")}
+                    </span>
+                  </div>
+                  <ol className={s.spotCardList}>
+                    {placeSpots(currentPlace, locale).map((sp, idx) => {
+                      const jaSpot = currentPlace.spotsJa[idx] || sp;
+                      const mapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                        `${jaSpot} ${currentPlace.cityJa}`,
+                      )}`;
+                      return (
+                        <li key={sp} className={s.spotCardRow}>
+                          <span className={s.spotIdx}>
+                            {String(idx + 1).padStart(2, "0")}
+                          </span>
+                          <span className={s.spotLabel}>{sp}</span>
+                          <a
+                            href={mapHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={s.spotMapLink}
+                            aria-label={`${sp} — ${t("地图定位", "地図で見る", "Open in maps")}`}
+                          >
+                            <MapPin size={12} aria-hidden="true" />
+                            <span>{t("定位", "地図", "Map")}</span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+              )}
+
+              {/* Local Food, Souvenirs & Pilgrimage Etiquette */}
+              {placeTips(currentPlace, locale) && (
+                <section className={s.placeTipsCard}>
+                  <div className={s.placeCardTitle}>
+                    <Info size={13} aria-hidden="true" />
+                    <span>{t("风物与贴士", "ご当地名物・巡礼マナー", "LOCAL FLAVOR & ETIQUETTE")}</span>
+                  </div>
+                  <p className={s.placeCardBody}>{placeTips(currentPlace, locale)}</p>
+                </section>
+              )}
+
+              <div style={{ marginTop: 10 }}>
+                <Source href={currentPlace.source} locale={locale} />
+              </div>
+
+              {/* Curated Pilgrimage Routes Including This Place */}
+              {currentPlaceRoutes.length > 0 && (
+                <>
+                  <h3>{t("所属巡礼路线", "収録巡礼ルート", "FEATURED ROUTES")}</h3>
+                  <div className={s.placeRouteList}>
+                    {currentPlaceRoutes.map(({ route, stopIndex }) => (
+                      <button
+                        key={route.id}
+                        type="button"
+                        className={s.placeRouteBtn}
+                        onClick={() => startRoute(route.id)}
+                      >
+                        <Footprints size={14} aria-hidden="true" />
+                        <span className={s.placeRouteText}>
+                          <strong>{route[locale]}</strong>
+                          <small>
+                            {t(
+                              `第 ${stopIndex + 1} / ${route.stops.length} 站`,
+                              `第${stopIndex + 1} / ${route.stops.length}地点`,
+                              `Stop ${stopIndex + 1} of ${route.stops.length}`,
+                            )}{" "}
+                            · {formatRouteDistance(route, locale)}
+                          </small>
+                        </span>
+                        <ChevronRight size={14} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {/* Nearby Pilgrimage Sites (周边顺游) */}
+              {nearbyPlaces.length > 0 && (
+                <>
+                  <h3>{t("周边顺游", "周辺の聖地", "NEARBY PILGRIMAGE SITES")}</h3>
+                  <div className={s.nearbyGrid}>
+                    {nearbyPlaces.map(({ place: near, km }) => (
+                      <button
+                        key={near.id}
+                        type="button"
+                        className={s.nearbyCard}
+                        onClick={() => openPlace(near)}
+                      >
+                        <span className={s.nearbyHead}>
+                          <strong>{near[locale]}</strong>
+                          <span className={s.nearbyDist}>
+                            {formatDistanceLabel(km, locale)}
+                          </span>
+                        </span>
+                        <span className={s.nearbyMeta}>
+                          {placeCity(near, locale)} ·{" "}
+                          {t(
+                            `${near.workIds.length} 部作品`,
+                            `${near.workIds.length}作品`,
+                            `${near.workIds.length} titles`,
+                          )}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {placeGenealogyByEra.length > 0 && (
+                <>
+                  <h3>
+                    {t("相关作品", "ゆかりの作品", "RELATED TITLES")}
+                  </h3>
+                  <div className={s.posterStrip}>
+                    {placeGenealogyByEra
+                      .flatMap((g) => g.items)
+                      .slice(0, 12)
+                      .map((work) => (
+                        <div key={`gal-${work.id}`} className={s.posterStripCard}>
+                          <WorkPoster
+                            work={work}
+                            locale={locale}
+                            year={earliestYear.get(work.id)}
+                            size="gallery"
+                            onClick={() => showRecord({ kind: "work", id: work.id })}
+                          />
+                          <span className={s.posterStripYear}>
+                            {earliestYear.get(work.id)}
+                          </span>
+                          <span className={s.posterStripCaption}>{work[locale]}</span>
+                        </div>
+                      ))}
+                  </div>
+                </>
+              )}
+
+              <h3>
+                {t("时代沿革", "時代別作品", "BY ERA")}
+              </h3>
+              {placeGenealogyByEra.map(({ era: gEra, items }) => (
+                <div
+                  key={gEra.id}
+                  className={s.genealogyGroup}
+                  data-current-era={gEra.id === activeEra.id}
+                >
+                  <div className={s.genealogyEraTitle}>
+                    <span>{gEra[locale]}</span>
+                    <span>
+                      {gEra.start}—{Math.min(2026, gEra.end)}
+                    </span>
+                  </div>
+                  {items.map((work) => {
+                    const ev = timeline.find((e) => e.work === work.id);
+                    const rel = getPlaceRelationForWork(currentPlace, work.id);
+                    return (
+                      <div key={work.id} className={s.workPlaceBlock}>
+                        <button
+                          type="button"
+                          className={s.placeRow}
+                          onClick={() =>
+                            ev ? openEvent(ev) : showRecord({ kind: "work", id: work.id })
+                          }
+                        >
+                          <WorkPoster
+                            work={work}
+                            locale={locale}
+                            year={earliestYear.get(work.id)}
+                            size="thumb"
+                          />
+                          <span>
+                            {work[locale]}
+                            {(work.studio || work.dbScore || work.imdbScore || work.score) && (
+                              <span className={s.catalogMeta}>
+                                {[
+                                  localizeStudio(work.studio, locale),
+                                  work.dbScore
+                                    ? `${t("豆瓣", "豆瓣", "Douban")} ${work.dbScore.toFixed(1)}`
+                                    : undefined,
+                                  work.imdbScore
+                                    ? `${t("国际影评", "IMDb", "IMDb")} ${work.imdbScore.toFixed(1)}`
+                                    : work.score
+                                      ? `★ ${work.score.toFixed(1)}`
+                                      : undefined,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            )}
+                          </span>
+                          <small>{rel?.year ?? work.premiere ?? earliestYear.get(work.id)}</small>
+                        </button>
+                        {rel && (
+                          <div className={s.relationEvidenceBar}>
+                            <span className={s.relationPill} data-rel={rel.relation}>
+                              {RELATION_LABELS[rel.relation][locale]}
+                            </span>
+                            <span className={s.relationNoteText}>
+                              {relationNote(rel, locale)}
+                            </span>
+                            <Source href={rel.source} locale={locale} />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </dialog>
+
+      {/* Dedicated Top-Layer Fullscreen High-Res Poster Lightbox */}
+      <dialog
+        ref={lightboxDialog}
+        className={s.lightboxDialog}
+        aria-label={lightboxWork ? lightboxWork[locale] : t("高清海报预览", "ポスター拡大表示", "Full poster view")}
+        onClose={() => {
+          if (!lightboxDialog.current?.open) setLightboxWork(null);
+        }}
+      >
+        {lightboxWork && (lightboxWork.posterLarge ?? lightboxWork.poster) && (
+          <div className={s.lightbox} onClick={() => setLightboxWork(null)}>
+            <button
+              type="button"
+              className={s.lightboxClose}
+              aria-label={t("关闭海报预览", "ポスターを閉じる", "Close poster view")}
+              onClick={() => setLightboxWork(null)}
+            >
+              <X size={20} />
+            </button>
+            <div className={s.lightboxCard} onClick={(e) => e.stopPropagation()}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightboxWork.posterLarge ?? lightboxWork.poster}
+                alt={lightboxWork[locale]}
+                className={s.lightboxImg}
+                referrerPolicy="no-referrer"
+              />
+              <div className={s.lightboxCaption}>
+                <strong>{lightboxWork[locale]}</strong>
+                <span>
+                  {[
+                    lightboxWork.ja !== lightboxWork[locale] ? lightboxWork.ja : undefined,
+                    lightboxWork.premiere ?? earliestYear.get(lightboxWork.id),
+                    localizeStudio(lightboxWork.studio, locale),
+                    lightboxWork.dbScore
+                      ? `${t("豆瓣", "豆瓣", "Douban")} ${lightboxWork.dbScore.toFixed(1)}`
+                      : lightboxWork.score
+                        ? `★ ${lightboxWork.score.toFixed(1)}`
+                        : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </dialog>
+
+      {/* Dedicated Top-Layer Fullscreen Real-World Place Photo Lightbox */}
+      <dialog
+        ref={photoLightboxDialog}
+        className={s.lightboxDialog}
+        aria-label={
+          photoLightbox
+            ? `${photoLightbox.place[locale]} — ${t("实景大图预览", "実景写真プレビュー", "Full photo view")}`
+            : t("实景大图预览", "実景写真プレビュー", "Full photo view")
+        }
+        onClose={() => {
+          if (!photoLightboxDialog.current?.open) setPhotoLightbox(null);
+        }}
+      >
+        {photoLightbox && photoLightbox.photos[photoLightbox.index] && (() => {
+          const curPhoto = photoLightbox.photos[photoLightbox.index];
+          return (
+            <div className={s.lightbox} onClick={() => setPhotoLightbox(null)}>
+              <button
+                type="button"
+                className={s.lightboxClose}
+                aria-label={t("关闭实景大图", "写真を閉じる", "Close photo view")}
+                onClick={() => setPhotoLightbox(null)}
+              >
+                <X size={20} />
+              </button>
+
+              {photoLightbox.photos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className={`${s.photoLightboxNav} ${s.photoLightboxPrev}`}
+                    aria-label={t("上一张", "前へ", "Previous")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      stepPhotoLightbox(-1);
+                    }}
+                  >
+                    <ChevronLeft size={22} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${s.photoLightboxNav} ${s.photoLightboxNext}`}
+                    aria-label={t("下一张", "次へ", "Next")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      stepPhotoLightbox(1);
+                    }}
+                  >
+                    <ChevronRight size={22} />
+                  </button>
+                </>
+              )}
+
+              <div className={s.photoLightboxCard} onClick={(e) => e.stopPropagation()}>
+                <div className={s.photoLightboxStage}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    key={curPhoto.url}
+                    src={curPhoto.url}
+                    alt={curPhoto[locale]}
+                    className={s.photoLightboxImg}
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className={s.lightboxCaption}>
+                  <strong>{curPhoto[locale]}</strong>
+                  <span>
+                    {photoLightbox.place[locale]} · {photoLightbox.index + 1} /{" "}
+                    {photoLightbox.photos.length}
+                    <a
+                      href={getCommonsFileUrl(curPhoto.file)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={s.photoLightboxSource}
+                    >
+                      <span>{t("维基共享资源原图", "Wikimedia Commons", "Wikimedia Commons")}</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  </span>
+                </div>
+                {photoLightbox.photos.length > 1 && (
+                  <div className={s.photoLightboxThumbs}>
+                    {photoLightbox.photos.map((ph, idx) => (
+                      <button
+                        key={ph.url}
+                        type="button"
+                        className={s.photoLightboxThumb}
+                        data-active={idx === photoLightbox.index}
+                        aria-label={`${idx + 1}. ${ph[locale]}`}
+                        onClick={() =>
+                          setPhotoLightbox((cur) => (cur ? { ...cur, index: idx } : cur))
+                        }
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={ph.url}
+                          alt={ph[locale]}
+                          referrerPolicy="no-referrer"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </dialog>
+    </article>
+  );
+}
+
+function TimeEdge({
+  side,
+  from,
+  to,
+  years,
+  locale,
+  onCrop,
+  onReset,
+}: {
+  side: "start" | "end";
+  from: number;
+  to: number;
+  years: number[];
+  locale: AtlasLocale;
+  onCrop: (year: number) => void;
+  onReset: () => void;
+}) {
+  const gesture = useRef<{ x: number; width: number } | null>(null);
+  const value = side === "start" ? from : to;
+  const [pending, setPending] = useState<number | null>(null);
+  const label =
+    locale === "zh"
+      ? side === "start"
+        ? "调整起始年份"
+        : "调整结束年份"
+      : locale === "ja"
+        ? side === "start"
+          ? "開始年を調整"
+          : "終了年を調整"
+        : side === "start"
+          ? "Adjust start year"
+          : "Adjust end year";
+
+  return (
+    <button
+      type="button"
+      className={s.edge}
+      data-side={side}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={years[0]}
+      aria-valuemax={years[years.length - 1]}
+      aria-valuenow={pending ?? value}
+      onDoubleClick={onReset}
+      onPointerDown={(e) => {
+        gesture.current = {
+          x: e.clientX,
+          width: e.currentTarget.parentElement!.clientWidth,
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const g = gesture.current;
+        if (g) {
+          const y = value + Math.round(((e.clientX - g.x) / g.width) * (to - from));
+          setPending(
+            Math.max(
+              side === "end" ? from + 1 : years[0],
+              Math.min(side === "start" ? to - 1 : years[years.length - 1], y),
+            ),
+          );
+        }
+      }}
+      onPointerUp={() => {
+        if (pending !== null) onCrop(pending);
+        gesture.current = null;
+        setPending(null);
+      }}
+      onPointerCancel={() => {
+        gesture.current = null;
+        setPending(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Home") {
+          e.preventDefault();
+          onReset();
+        } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const next =
+            e.key === "ArrowRight"
+              ? years.find((y) => y > value)
+              : [...years].reverse().find((y) => y < value);
+          if (next !== undefined) onCrop(next);
+        }
+      }}
+    >
+      {pending !== null && <span>{pending}</span>}
+    </button>
+  );
+}
+
+function Source({ href, locale }: { href: string; locale: AtlasLocale }) {
+  return (
+    <a className={s.source} href={href} target="_blank" rel="noreferrer">
+      {locale === "zh" ? "资料来源" : locale === "ja" ? "出典" : "Source"}{" "}
+      <ExternalLink size={12} />
+    </a>
+  );
+}
