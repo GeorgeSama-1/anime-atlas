@@ -58,6 +58,7 @@ export default function RootLayout({
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: initScript }} />
+        <script defer src="https://cloud.umami.is/script.js" data-website-id="2e9c76e9-6be2-4d46-89af-5c2e4ecabba1" />
       </head>
       <body>
         <main className="atlas-root">{children}</main>
