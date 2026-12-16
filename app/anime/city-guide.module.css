@@ -1,4 +1,5 @@
 .book {
+  margin: auto;
   width: min(790px, calc(100% - 32px));
   height: fit-content;
   overflow: hidden;
