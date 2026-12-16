@@ -1,6 +1,6 @@
 {
   "name": "anime-atlas",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Interactive Japanese anime & manga chronology (1917–2026) and real-world pilgrimage atlas — trilingual (中文 / 日本語 / English), pure static frontend.",
   "license": "MIT",

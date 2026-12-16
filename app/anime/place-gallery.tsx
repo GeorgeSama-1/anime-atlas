@@ -69,11 +69,16 @@ export function PlaceGallery({
           <span className={s.walkPhotoBadge}>
             <Camera size={11} aria-hidden="true" />
             <span>
-              {t(`实景 ${validPhotos.length} 张`, `写真 ${validPhotos.length} 枚`, `${validPhotos.length} photos`)}
+              {t(`实景 ${validPhotos.length} 张`, `写真 ${validPhotos.length} 枚`, validPhotos.length === 1 ? "1 photo" : `${validPhotos.length} photos`)}
             </span>
           </span>
           <span className={s.walkPhotoCaption}>{current[locale]}</span>
         </button>
+        {current.credit && (
+          <a href={getCommonsFileUrl(current.file)} className={s.walkCredit} target="_blank" rel="noreferrer">
+            {current.credit} ↗
+          </a>
+        )}
       </div>
     );
   }
@@ -98,7 +103,7 @@ export function PlaceGallery({
             rel="noreferrer"
             className={s.placeGallerySource}
           >
-            <span>{t("维基共享资源", "Wikimedia", "Wikimedia")}</span>
+            <span>{current.credit ?? t("维基共享资源", "Wikimedia", "Wikimedia")}</span>
             <ExternalLink size={10} aria-hidden="true" />
           </a>
         </span>

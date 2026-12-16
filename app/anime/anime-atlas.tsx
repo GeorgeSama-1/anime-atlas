@@ -8,6 +8,8 @@ import {
   Calendar,
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -155,6 +157,8 @@ import {
   CatalogInsightsPanel,
   OnThisDayBanner,
 } from "./catalog-insights";
+import { CityGuide, type GuideSelection } from "./city-guide";
+import { cityTrails, legLabel, trailById, trailForWork, trailStops, trailTitles, type TrailWork } from "./city-trails";
 import px from "./passport-extras.module.css";
 import s from "./atlas.module.css";
 
@@ -170,6 +174,9 @@ const baseEarliestYear = new Map(
 );
 const baseWorkById = new Map(baseWorks.map((work) => [work.id, work]));
 const placeById = new Map(places.map((place) => [place.id, place]));
+const routesById = new Map(
+  [...pilgrimageRoutes, ...cityTrails].map(route => [route.id, route]),
+);
 const firstEvent =
   baseTimeline.find((event) => event.work === "atom" && event.year === 1963) ??
   baseTimeline[0];
@@ -461,7 +468,13 @@ export function AnimeAtlas() {
   }, []);
 
   const [panelHidden, setPanelHidden] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState(false);
+  const [sheet, setSheet] = useState<"peek" | "half" | "full">("peek");
+  const mobilePanel = sheet !== "peek";
+  const sheetStart = useRef<number | null>(null);
+  const ledger = useRef<HTMLElement>(null);
+  const [guide, setGuide] = useState<GuideSelection | null>(null);
+  const [guideWork, setGuideWork] = useState<TrailWork>();
+  const discoverMenu = useRef<HTMLDetailsElement>(null);
   const [speed, setSpeed] = useState(1);
   const [narrating, setNarrating] = useState(false);
   const [relief, setRelief] = useState(true);
@@ -736,14 +749,6 @@ export function AnimeAtlas() {
     displayedIndexEvents.findIndex((event) => event.id === active.id),
   );
   const isHistory = mode === "history";
-  const placeKindCounts = useMemo(() => {
-    const counts = { stage: 0, creation: 0, culture: 0 };
-    for (const pl of places) {
-      if (publicOnly && !pl.public) continue;
-      counts[pl.kind] += 1;
-    }
-    return counts;
-  }, [publicOnly]);
   const pilgrimagePool = useMemo(
     () =>
       places.filter((place) => {
@@ -834,12 +839,16 @@ export function AnimeAtlas() {
     if (activeRouteId === CUSTOM_TRIP_ROUTE_ID && customTripRoute) {
       return customTripRoute;
     }
-    return pilgrimageRoutes.find((r) => r.id === activeRouteId) ?? pilgrimageRoutes[0];
+    return routesById.get(activeRouteId) ?? pilgrimageRoutes[0];
   }, [activeRouteId, customTripRoute]);
+  const activeTrail = walking ? trailById.get(activeRouteId) : undefined;
   const activeRouteStops = useMemo(
-    () => activeRoute.stops.flatMap((id) => placeById.get(id) ?? []),
-    [activeRoute],
+    () => activeTrail ? trailStops(activeTrail) : activeRoute.stops.flatMap(id => placeById.get(id) ?? []),
+    [activeRoute, activeTrail],
   );
+  const walkTracks = useMemo(() => activeTrail
+    ? activeTrail.legs.flatMap(leg => leg.path ? [leg.path] : [])
+    : activeRoute.useUjiPath ? [ujiWalk.path] : undefined, [activeTrail, activeRoute]);
   const activeRoutePath = useMemo<[number, number][]>(
     () =>
       activeRoute.useUjiPath
@@ -881,6 +890,13 @@ export function AnimeAtlas() {
   const activeWalkStop = walking
     ? activeRouteStops[Math.max(0, walkIndex)] ?? activeRouteStops[0]
     : null;
+  const nextStop = walking ? activeRouteStops[walkIndex + 1] : undefined;
+  const nextLeg = activeTrail?.legs[walkIndex];
+  const navigationStop = nextStop ?? activeWalkStop;
+  useEffect(() => {
+    if (ledger.current) ledger.current.scrollTop = 0;
+  }, [mode, walking, walkIndex, activeRouteId]);
+
   const walkProgress =
     walking && activeRouteStops.length > 1
       ? Math.max(0, walkIndex) / (activeRouteStops.length - 1)
@@ -954,6 +970,18 @@ export function AnimeAtlas() {
 
   // Universal Search: Stories + Master Creators + 2,310 Works + 63 Places
   const q = normalize(query);
+  const foundTrails = useMemo(() => {
+    if (q.length < 2) return [];
+    return cityTrails.flatMap(trail => {
+      const work = trail.works.find(id => lookupText(Object.values(trailTitles[id]), q));
+      const matches = lookupText([
+        trail.zh, trail.ja, trail.en, ...Object.values(trail.city),
+        ...trail.visits.flatMap(visit => Object.values(visit.name)),
+      ], q);
+      return matches || work ? [{ trail, work }] : [];
+    });
+  }, [q]);
+
   const foundStories = useMemo(() => {
     if (!q) return [];
     return STORY_CHRONICLES.filter((st) =>
@@ -1144,7 +1172,7 @@ export function AnimeAtlas() {
 
   const currentPlaceRoutes = useMemo(() => {
     if (!currentPlace) return [];
-    return pilgrimageRoutes
+    return [...cityTrails, ...pilgrimageRoutes]
       .map((route) => {
         const stopIndex = route.stops.indexOf(currentPlace.id);
         return stopIndex >= 0 ? { route, stopIndex } : null;
@@ -1224,12 +1252,13 @@ export function AnimeAtlas() {
   );
 
   const center = useCallback(
-    (place: AnimePlace, zoom = place.precision === "site" ? 15.2 : 11) => {
+    (place: AnimePlace, zoom = place.precision === "site" ? 15.2 : 11, fitRoute = false) => {
       triggerFlightTo(place.coords);
       setFocus((previous) => ({
         lon: place.coords[0],
         lat: place.coords[1],
         zoom,
+        fitRoute,
         key: (previous?.key ?? 0) + 1,
       }));
     },
@@ -1478,9 +1507,9 @@ export function AnimeAtlas() {
       setStoryId(null);
       setQuizActive(false);
       setPanelHidden(false);
-      if (next === mode) return;
+      setSheet(next === "pilgrimage" ? "half" : "peek");
+      if (next === mode && !walking) return;
       setMode(next);
-      setMobilePanel(next === "pilgrimage");
       setPlaceId(null);
       setWalking(false);
       setWorkFilter("");
@@ -1492,7 +1521,7 @@ export function AnimeAtlas() {
       if (indexList.current) indexList.current.scrollTop = 0;
       overview();
     },
-    [mode, overview],
+    [mode, overview, walking],
   );
 
   const openEvent = useCallback(
@@ -1549,7 +1578,7 @@ export function AnimeAtlas() {
       setShowStages(true);
       setShowCreation(true);
       setShowCulture(true);
-      setMobilePanel(true);
+      setSheet("half");
       setRecord(null);
       if (indexList.current) indexList.current.scrollTop = 0;
       const point = places.find((place) => place.workIds.includes(work.id));
@@ -1562,7 +1591,7 @@ export function AnimeAtlas() {
   );
 
   const startRoute = useCallback(
-    (routeId: string) => {
+    (routeId: string, startIndex = 0) => {
       if (routeId === CUSTOM_TRIP_ROUTE_ID) {
         const ids = (sharedTripIds ?? passport.trip).filter((id) => placeById.has(id));
         const stops = ids.map((id) => placeById.get(id)!);
@@ -1581,7 +1610,7 @@ export function AnimeAtlas() {
         setShowStages(true);
         setShowCreation(true);
         setShowCulture(true);
-        setMobilePanel(false);
+        setSheet("peek");
         setRecord(null);
         setPassportOpen(false);
         setPlaying(false);
@@ -1593,7 +1622,7 @@ export function AnimeAtlas() {
       setSharedTripIds(null);
       setSharedTripName(undefined);
       const target =
-        pilgrimageRoutes.find((r) => r.id === routeId) ?? pilgrimageRoutes[0];
+        routesById.get(routeId) ?? pilgrimageRoutes[0];
       const stops = target.stops.flatMap((id) => placeById.get(id) ?? []);
       if (!stops.length) return;
       setMode("pilgrimage");
@@ -1609,18 +1638,20 @@ export function AnimeAtlas() {
       setShowStages(true);
       setShowCreation(true);
       setShowCulture(true);
-      setMobilePanel(false);
+      setSheet("peek");
       setRecord(null);
       setPlaying(false);
       if (indexList.current) indexList.current.scrollTop = 0;
-      setPlaceId(stops[0].id);
+      const start = stops[startIndex] ?? stops[0];
+      setPlaceId(start.id);
       center(
-        stops[0],
-        target.useUjiPath
+        start,
+        target.useUjiPath || trailById.has(target.id)
           ? 15.2
           : target.isIntercity
             ? 8.2
             : 13.4,
+        startIndex === 0 && trailById.has(target.id),
       );
     },
     [center, passport.trip, sharedTripIds],
@@ -1637,14 +1668,14 @@ export function AnimeAtlas() {
       setPlaceId(place.id);
       center(
         place,
-        activeRoute.useUjiPath
+        activeRoute.useUjiPath || activeTrail
           ? 15.4
           : activeRoute.isIntercity
             ? 10.6
             : 14.2,
       );
     },
-    [activeRouteStops, activeRoute.useUjiPath, activeRoute.isIntercity, center],
+    [activeRouteStops, activeRoute.useUjiPath, activeRoute.isIntercity, activeTrail, center],
   );
 
   const selectRegion = useCallback(
@@ -1852,7 +1883,7 @@ export function AnimeAtlas() {
         }
       }
       if (parsed.route) {
-        const target = pilgrimageRoutes.find((r) => r.id === parsed.route);
+        const target = routesById.get(parsed.route);
         if (target) {
           const stopId =
             parsed.place && target.stops.includes(parsed.place)
@@ -1867,7 +1898,8 @@ export function AnimeAtlas() {
             setFocus({
               lon: stopPlace.coords[0],
               lat: stopPlace.coords[1],
-              zoom: target.useUjiPath ? 15.2 : target.isIntercity ? 8.2 : 13.4,
+              fitRoute: stopId === target.stops[0] && trailById.has(target.id),
+              zoom: target.useUjiPath || trailById.has(target.id) ? 15.2 : target.isIntercity ? 8.2 : 13.4,
               key: 1,
             });
           }
@@ -2083,6 +2115,9 @@ export function AnimeAtlas() {
     const dismiss = (event: PointerEvent) => {
       const target = event.target as Node;
       if (searchBox.current && !searchBox.current.contains(target)) setSearchOpen(false);
+      if (discoverMenu.current?.open && !discoverMenu.current.contains(target)) {
+        discoverMenu.current.open = false;
+      }
       if (layersMenu.current?.open && !layersMenu.current.contains(target)) {
         layersMenu.current.open = false;
       }
@@ -2094,7 +2129,14 @@ export function AnimeAtlas() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (record || passportOpen) return;
+      if (record || passportOpen || guide || photoLightbox) return;
+      if (discoverMenu.current?.open) {
+        if (e.key === "Escape") {
+          discoverMenu.current.open = false;
+          discoverMenu.current.querySelector("summary")?.focus();
+        }
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -2169,6 +2211,8 @@ export function AnimeAtlas() {
   }, [
     record,
     passportOpen,
+    guide,
+    photoLightbox,
     quizActive,
     quizGuess,
     quizRevealed,
@@ -2274,6 +2318,17 @@ export function AnimeAtlas() {
     locale,
   );
   const currentQuizItem = ANIME_QUIZ_DECK[quizRound];
+  const currentWorkTrail = currentWork && trailForWork(currentWork.id);
+  const openGuide = (selection?: GuideSelection) => {
+    setPlaying(false);
+    setSearchOpen(false);
+    setGuide(selection ?? {
+      trail: activeTrail ?? cityTrails[0],
+      stop: activeTrail ? Math.max(walkIndex, 0) : 0,
+      work: activeTrail ? guideWork : undefined,
+    });
+  };
+
   const anyOverlayOpen = Boolean(creatorId || storyId || quizActive);
 
   return (
@@ -2301,120 +2356,179 @@ export function AnimeAtlas() {
         </div>
 
         <div className={s.tools}>
-          <div
-            className={s.modeSwitch}
-            data-mode={anyOverlayOpen ? "none" : mode}
-            role="group"
-            aria-label={t("切换模式", "モード切替", "Switch atlas mode")}
-          >
-            <span className={s.modeThumb} aria-hidden="true" />
+          <nav className={s.modeSwitch} aria-label={t("主导航", "ナビゲーション", "Main navigation")}>
+            <details ref={discoverMenu} className={s.discover} data-active={anyOverlayOpen}>
+              <summary className={s.modeBtn}>
+                <Compass size={15} />
+                <span>{t("发现", "見つける", "Discover")}</span>
+                <ChevronDown size={12} />
+              </summary>
+              <div className={s.discoverMenu}>
+                <button type="button" className={s.planCta} onClick={() => {
+                  if (discoverMenu.current) discoverMenu.current.open = false;
+                  openGuide();
+                }}>
+                  <Footprints size={20} />
+                  <span>
+                    <strong>{t("按作品安排行程", "作品別ルート", "Plan a story walk")}</strong>
+                    <small>{t("4 个目的地 · 90 分钟或 3 小时", "4エリア · 90分または3時間", "4 areas · 90 min or 3 hours")}</small>
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  className={s.toolBtn}
+                  aria-pressed={Boolean(storyId)}
+                  title={t(
+                    "日本动漫史六大专题",
+                    "日本アニメ史の6大特集",
+                    "Six landmark anime chronicles",
+                  )}
+                  onClick={() => {
+                    if (discoverMenu.current) discoverMenu.current.open = false;
+                    if (storyId) {
+                      setStoryId(null);
+                      setPanelHidden(false);
+                    } else {
+                      openStory("1995-new-wave", 0);
+                    }
+                  }}
+                >
+                  <Flame size={13} />
+                  <span>{t("史诗专题", "歴史特集", "Epics")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={s.toolBtn}
+                  aria-pressed={Boolean(creatorId)}
+                  title={t(
+                    "10 位动画大师创作行迹",
+                    "10人の巨匠の創作軌跡",
+                    "Ten master creator journeys",
+                  )}
+                  onClick={() => {
+                    if (discoverMenu.current) discoverMenu.current.open = false;
+                    if (creatorId) {
+                      setCreatorId(null);
+                      setPanelHidden(false);
+                    } else {
+                      openCreator("miyazaki", 0);
+                    }
+                  }}
+                >
+                  <Route size={13} />
+                  <span>{t("大师行迹", "巨匠軌跡", "Masters")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={s.toolBtn}
+                  aria-pressed={quizActive}
+                  title={t(
+                    "动漫圣地地图测验",
+                    "日本アニメ聖地クイズ",
+                    "Anime geography quiz",
+                  )}
+                  onClick={() => {
+                    if (discoverMenu.current) discoverMenu.current.open = false;
+                    if (quizActive) {
+                      setQuizActive(false);
+                      setPanelHidden(false);
+                    } else {
+                      startQuiz();
+                    }
+                  }}
+                >
+                  <Crosshair size={13} />
+                  <span>{t("舆图小试", "地図クイズ", "Quiz")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={s.toolBtn}
+                  aria-label={t("作品目录", "作品目録", "Title catalogue")}
+                  onClick={() => {
+                    if (discoverMenu.current) discoverMenu.current.open = false;
+                    setCatalogQuery("");
+                    setCatalogFormat("");
+                    resetCatalogFilters();
+                    setCatalogLimit(80);
+                    showRecord({ kind: "catalog", id: "all" });
+                  }}
+                >
+                  <BookOpen size={13} />
+                  <span>{t("目录", "目録", "Catalog")}</span>
+                  <em className={s.countBadge}>{works.length}</em>
+                </button>
+              </div>
+            </details>
+            <button
+              type="button"
+              className={s.modeBtn}
+              aria-pressed={!isHistory && !anyOverlayOpen}
+              aria-label={t("地图 · 圣地巡礼", "地図 · 聖地巡礼", "Map · Pilgrimage")}
+              onClick={() => changeMode("pilgrimage")}
+            >
+              <MapPin size={15} />
+              <span>{t("地图", "地図", "Map")}</span>
+            </button>
             <button
               type="button"
               className={s.modeBtn}
               aria-pressed={isHistory && !anyOverlayOpen}
               onClick={() => changeMode("history")}
             >
-              <Compass size={13} />
+              <BookOpen size={15} />
               <span>{t("编年史", "年表", "Chronicle")}</span>
             </button>
             <button
               type="button"
               className={s.modeBtn}
-              aria-pressed={!isHistory}
-              onClick={() => changeMode("pilgrimage")}
+              aria-pressed={passportOpen}
+              aria-label={t("我的 · 巡礼护照与行程", "マイ · 巡礼手帳・マイ行程", "Me · Pilgrimage Passport & Trip")}
+              title={t(
+                "巡礼护照（47 都道府县制霸、观影印章、自定义行程与 GPX/KML 导出）",
+                "聖地巡礼手帳（47都道府県制覇・視聴記録・マイ行程GPX/KML出力）",
+                "Passport (47 prefectures, watch archive, custom trip & GPX/KML)",
+              )}
+              onClick={() => {
+                setPassportTab(!isHistory && passport.trip.length > 0 ? "trip" : "places");
+                setPassportOpen(true);
+              }}
             >
-              <Footprints size={13} />
-              <span>{t("圣地巡礼", "聖地巡礼", "Pilgrimage")}</span>
+              <Award size={13} />
+              <span>{t("我的", "マイ", "Me")}</span>
+              {(prefSummary.visitedPrefectures > 0 || passport.trip.length > 0) && (
+                <em className={s.countBadge}>
+                  {prefSummary.visitedPrefectures > 0
+                    ? `${prefSummary.visitedPrefectures}/47`
+                    : passport.trip.length}
+                </em>
+              )}
             </button>
-          </div>
-
-          <button
-            type="button"
-            className={`${s.toolBtn} ${s.fxBtn}`}
-            aria-pressed={Boolean(storyId)}
-            title={t(
-              "日本动漫史六大专题",
-              "日本アニメ史の6大特集",
-              "Six landmark anime chronicles",
-            )}
-            onClick={() => {
-              if (storyId) {
-                setStoryId(null);
-                setPanelHidden(false);
-              } else {
-                openStory("1995-new-wave", 0);
-              }
-            }}
-          >
-            <Flame size={13} />
-            <span>{t("史诗专题", "歴史特集", "Epics")}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${s.toolBtn} ${s.fxBtn}`}
-            aria-pressed={Boolean(creatorId)}
-            title={t(
-              "10 位动画大师创作行迹",
-              "10人の巨匠の創作軌跡",
-              "Ten master creator journeys",
-            )}
-            onClick={() => {
-              if (creatorId) {
-                setCreatorId(null);
-                setPanelHidden(false);
-              } else {
-                openCreator("miyazaki", 0);
-              }
-            }}
-          >
-            <Route size={13} />
-            <span>{t("大师行迹", "巨匠軌跡", "Masters")}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${s.toolBtn} ${s.fxBtn}`}
-            aria-pressed={quizActive}
-            title={t(
-              "动漫圣地地图测验",
-              "日本アニメ聖地クイズ",
-              "Anime geography quiz",
-            )}
-            onClick={() => {
-              if (quizActive) {
-                setQuizActive(false);
-                setPanelHidden(false);
-              } else {
-                startQuiz();
-              }
-            }}
-          >
-            <Crosshair size={13} />
-            <span>{t("舆图小试", "地図クイズ", "Quiz")}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`${s.toolBtn} ${s.fxBtn}`}
-            aria-pressed={fxEnabled}
-            title={t(
-              "切换氛围动效",
-              "演出エフェクト切替",
-              "Toggle ambient effects",
-            )}
-            onClick={() => writeAtlasFxEnabled(!fxEnabled)}
-          >
-            <Sparkles size={13} />
-            <span>{t("特效", "演出", "FX")}</span>
-          </button>
-
+          </nav>
           <details className={s.layers} ref={layersMenu}>
-            <summary>
+            <summary aria-label={t("图层", "層", "Layers")}>
               <Layers size={13} />
               <span>{t("图层", "層", "Layers")}</span>
             </summary>
             <div className={s.layersMenu}>
+              <button
+                type="button"
+                className={`${s.toolBtn} ${s.fxBtn}`}
+                aria-pressed={fxEnabled}
+                title={t(
+                  "切换氛围动效",
+                  "演出エフェクト切替",
+                  "Toggle ambient effects",
+                )}
+                onClick={() => writeAtlasFxEnabled(!fxEnabled)}
+              >
+                <Sparkles size={13} />
+                <span>{t("特效", "演出", "FX")}</span>
+              </button>
+
               <div className={s.layersHeading}>
                 {t("地图图层", "地図レイヤー", "MAP LAYERS")}
               </div>
@@ -2444,49 +2558,6 @@ export function AnimeAtlas() {
               </div>
             </div>
           </details>
-
-          <button
-            type="button"
-            className={`${s.toolBtn} ${s.fxBtn}`}
-            aria-pressed={passportOpen}
-            aria-label={t("巡礼护照与行程", "巡礼手帳・マイ行程", "Pilgrimage Passport & Trip")}
-            title={t(
-              "巡礼护照（47 都道府县制霸、观影印章、自定义行程与 GPX/KML 导出）",
-              "聖地巡礼手帳（47都道府県制覇・視聴記録・マイ行程GPX/KML出力）",
-              "Passport (47 prefectures, watch archive, custom trip & GPX/KML)",
-            )}
-            onClick={() => {
-              setPassportTab(!isHistory && passport.trip.length > 0 ? "trip" : "places");
-              setPassportOpen(true);
-            }}
-          >
-            <Award size={13} />
-            <span>{t("护照", "手帳", "Passport")}</span>
-            {(prefSummary.visitedPrefectures > 0 || passport.trip.length > 0) && (
-              <em className={s.countBadge}>
-                {prefSummary.visitedPrefectures > 0
-                  ? `${prefSummary.visitedPrefectures}/47`
-                  : passport.trip.length}
-              </em>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className={s.toolBtn}
-            aria-label={t("作品目录", "作品目録", "Title catalogue")}
-            onClick={() => {
-              setCatalogQuery("");
-              setCatalogFormat("");
-              resetCatalogFilters();
-              setCatalogLimit(80);
-              showRecord({ kind: "catalog", id: "all" });
-            }}
-          >
-            <BookOpen size={13} />
-            <span>{t("目录", "目録", "Catalog")}</span>
-            <em className={s.countBadge}>{works.length}</em>
-          </button>
 
           <button
             type="button"
@@ -2553,15 +2624,27 @@ export function AnimeAtlas() {
         </div>
       </header>
 
+      {guide && (
+        <CityGuide locale={locale} initial={guide} onClose={() => setGuide(null)}
+          onStart={(id, stop, work) => {
+            setGuideWork(work);
+            setGuide(null);
+            setQuery("");
+            startRoute(id, stop);
+          }}
+        />
+      )}
+
       <div
         className={s.spread}
+        data-sheet={sheet}
         data-panel-hidden={panelHidden}
         data-mobile-panel={mobilePanel}
       >
         <button
           type="button"
           className={s.sheetToggle}
-          onClick={() => setMobilePanel(!mobilePanel)}
+          onClick={() => setSheet(mobilePanel ? "peek" : "half")}
           aria-expanded={mobilePanel}
         >
           <strong>
@@ -2589,7 +2672,26 @@ export function AnimeAtlas() {
           </small>
         </button>
 
-        <aside className={s.ledger}>
+        <aside className={s.ledger} ref={ledger}>
+          <div className={s.sheetHandle}
+            onTouchStart={e => { sheetStart.current = e.touches[0].clientY; }}
+            onTouchEnd={e => {
+              if (sheetStart.current === null) return;
+              const offset = e.changedTouches[0].clientY - sheetStart.current;
+              sheetStart.current = null;
+              if (offset < -30) setSheet("full");
+              if (offset > 30) setSheet(sheet === "full" ? "half" : "peek");
+            }}
+            onTouchCancel={() => { sheetStart.current = null; }}>
+            <button type="button" onClick={() => setSheet(sheet === "full" ? "half" : "full")}>
+              {sheet === "full" ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              {sheet === "full" ? t("半屏", "半分に戻す", "Half screen") : t("展开全部", "全画面", "Expand")}
+            </button>
+            <i aria-hidden="true" />
+            <button type="button" onClick={() => setSheet("peek")}>
+              {t("收起", "閉じる", "Collapse")}<ChevronDown size={16}/>
+            </button>
+          </div>
           {/* Jiangshan-style Era Banner Strip */}
           {isHistory && (
             <details className={s.eraStrip}>
@@ -2816,7 +2918,11 @@ export function AnimeAtlas() {
                     {ROUTE_CATEGORY_LABELS[activeRoute.category][locale]} ·{" "}
                     {Math.max(1, walkIndex + 1)} / {activeRouteStops.length}
                   </span>
-                  {UJI_STOP_META[activeWalkStop.id] ? (
+                  {activeTrail ? (
+                    <button type="button" className={s.trailEdit} onClick={() => openGuide()}>
+                      {activeTrail.city[locale]} · {activeTrail.minutes}{t(" 分钟","分"," min")} · {t("调整行程","変更","Edit")}
+                    </button>
+                  ) : UJI_STOP_META[activeWalkStop.id] ? (
                     <span className={s.imperialPill}>
                       {locale === "zh"
                         ? UJI_STOP_META[activeWalkStop.id].kmZh
@@ -2874,17 +2980,32 @@ export function AnimeAtlas() {
                   {activeRoute.stopNotes?.[activeWalkStop.id]?.[locale] ??
                     placeDetail(activeWalkStop, locale)}
                 </p>
+                {activeTrail && (
+                  <div className={s.legCard}>
+                    <strong><Clock size={14}/>{t("建议停留", "滞在目安", "Allow")} {activeTrail.visits[Math.max(0, walkIndex)].stay}{t(" 分钟", "分", " min")}</strong>
+                    {nextStop && nextLeg ? (
+                      <button type="button" onClick={() => selectStop(walkIndex + 1)}>
+                        {nextLeg.mode === "walking" ? <Footprints size={14}/> : <TrainFront size={14}/>}
+                        <span>{legLabel(nextLeg, locale)} → {nextStop[locale]}</span>
+                      </button>
+                    ) : <span>{t("已到路线终点", "ルートの終点", "End of walk")}</span>}
+                    <small>
+                      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+                      {activeTrail.cityKey !== "uji" && <> · <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">OSRM</a></>}
+                    </small>
+                  </div>
+                )}
                 <p className={s.walkTransitHint}>
-                  <TrainFront size={12} aria-hidden="true" />
+                  {activeTrail?.category === "walk" ? <Footprints size={12} /> : <TrainFront size={12} />}
                   <span>
                     {routeTransit(activeRoute, locale)}
-                    {activeRoute.isIntercity && (
+                    {(activeTrail ? activeTrail.category === "transit" : !activeRoute.useUjiPath) && (
                       <>
                         {" "}
                         {t(
-                          "（地图虚线仅示意站点顺序与交通衔接，并非连续步行轨迹）",
-                          "（地図の破線は駅間・都市間の連絡示意であり徒歩軌跡ではありません）",
-                          "(Dashed map lines show transit sequence only, not a walking path.)",
+                          "（地图虚线仅示意站点顺序与交通衔接，实际路径请查看导航）",
+                          "（破線は順序の目安です。実際の経路はナビでご確認ください）",
+                          "(Dashes show stop order only. Check directions for the actual path.)",
                         )}
                       </>
                     )}
@@ -2979,7 +3100,7 @@ export function AnimeAtlas() {
                     type="button"
                     className={px.stampBtn}
                     onClick={() => {
-                      const gpx = buildTripGpx(activeRouteStops, activeRoute[locale], locale);
+                      const gpx = buildTripGpx(activeRouteStops, activeRoute[locale], locale, walkTracks);
                       downloadTextFile(
                         `${sanitizeFilename(activeRoute[locale])}.gpx`,
                         gpx,
@@ -2994,7 +3115,7 @@ export function AnimeAtlas() {
                     type="button"
                     className={px.stampBtn}
                     onClick={() => {
-                      const kml = buildTripKml(activeRouteStops, activeRoute[locale], locale);
+                      const kml = buildTripKml(activeRouteStops, activeRoute[locale], locale, walkTracks);
                       downloadTextFile(
                         `${sanitizeFilename(activeRoute[locale])}.kml`,
                         kml,
@@ -3010,13 +3131,19 @@ export function AnimeAtlas() {
                       type="button"
                       className={px.stampBtn}
                       onClick={() => {
-                        setTripStops(activeRoute.stops, activeRoute[locale]);
+                        if (activeTrail && passport.trip.length) {
+                          setTripStops([...passport.trip, ...activeRoute.stops]);
+                        } else {
+                          setTripStops(activeRoute.stops, activeRoute[locale]);
+                        }
                         setPassportTab("trip");
                         setPassportOpen(true);
                       }}
                     >
                       <Plus size={12} />
-                      <span>{t("自定义此路线", "マイ行程へ複製", "Customize")}</span>
+                      <span>{activeTrail && passport.trip.length
+                        ? t("追加到我的行程", "マイ行程に追加", "Add to My Trip")
+                        : t("自定义此路线", "マイ行程へ複製", "Customize")}</span>
                     </button>
                   ) : (
                     <button
@@ -3075,14 +3202,14 @@ export function AnimeAtlas() {
                     {pilgrimageRoutes.length} {t("条主题路线", "ルート", "routes")}
                   </span>
                 </div>
-                <h2>{t("沿着作品与制作史去旅行", "物語と制作史を辿る旅", "Explore stages & studios")}</h2>
-                <p className={s.copy}>
-                  {t(
-                    `覆盖日本 47 都道府县 ${places.length} 处考据地点（${placeKindCounts.stage} 舞台 / ${placeKindCounts.creation} 制作 / ${placeKindCounts.culture} 纪念）与 ${pilgrimageRoutes.length} 条步行、铁道及制作史主题路线。`,
-                    `全国47都道府県${places.length}カ所（舞台${placeKindCounts.stage}・制作${placeKindCounts.creation}・文化${placeKindCounts.culture}）と全${pilgrimageRoutes.length}ルートを収録。`,
-                    `${places.length} verified places across all 47 prefectures (${placeKindCounts.stage} stages, ${placeKindCounts.creation} studios, ${placeKindCounts.culture} archives) and ${pilgrimageRoutes.length} curated routes.`,
-                  )}
-                </p>
+                <button type="button" className={s.planCta} onClick={() => openGuide()}>
+                  <Footprints size={22} />
+                  <span>
+                    <strong>{t("按作品安排行程", "作品別ルート", "Plan a story walk")}</strong>
+                    <small>{t("东京 · 飞驒古川 · 宇治 · 镰仓", "東京 · 飛騨古川 · 宇治 · 鎌倉", "Tokyo · Hida-Furukawa · Uji · Kamakura")}</small>
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
                 <div className={s.routeCatTabs} role="group" aria-label={t("路线分类", "ルート分類", "Route categories")}>
                   {(
                     [
@@ -3424,7 +3551,9 @@ export function AnimeAtlas() {
                     {place[locale]}
                     {passport.places[place.id] === "visited" ? " ✓" : passport.places[place.id] === "want" ? " ★" : ""}
                   </strong>
-                  {walking && UJI_STOP_META[place.id] ? (
+                  {activeTrail ? (
+                    <small className={s.distLabel}>{activeTrail.visits[idx].stay}{t(" 分钟", "分", " min")}</small>
+                  ) : walking && UJI_STOP_META[place.id] ? (
                     <small className={s.distLabel}>
                       {locale === "zh"
                         ? UJI_STOP_META[place.id].kmZh
@@ -3443,7 +3572,7 @@ export function AnimeAtlas() {
         </aside>
 
         <div className={s.mapFrame}>
-          {/* Universal Search Box (Stories + Masters + 2,310 Works + 63 Places) */}
+          {/* Universal search across routes, stories, creators, titles, and places */}
           {!quizActive && (
             <div
               className={s.search}
@@ -3461,15 +3590,18 @@ export function AnimeAtlas() {
                 ref={searchInput}
                 type="search"
                 value={query}
-                onFocus={() => setSearchOpen(true)}
+                onFocus={() => {
+                  setSheet("peek");
+                  setSearchOpen(true);
+                }}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setSearchOpen(true);
                 }}
                 placeholder={t(
-                  "搜索作品、制作社或地点",
-                  "作品・制作会社・聖地を検索",
-                  "Search titles, studios, or places",
+                  "搜索作品、路线、地点或制作社",
+                  "作品・ルート・聖地・制作会社",
+                  "Titles, walks, places, studios",
                 )}
                 aria-label={t("搜索动漫志", "アニメ誌を検索", "Search the atlas")}
               />
@@ -3511,6 +3643,23 @@ export function AnimeAtlas() {
                     </div>
                   ) : (
                     <>
+                      {foundTrails.length > 0 && (
+                        <>
+                          <div className={s.resultGroupTitle}>
+                            {t("作品巡礼路线", "作品別ルート", "STORY WALKS")} ({foundTrails.length})
+                          </div>
+                          {foundTrails.map(({ trail, work }) => (
+                            <button key={trail.id} type="button" className={s.resultRow}
+                              onClick={() => openGuide({ trail, work })}>
+                              <Footprints size={16} />
+                              <span>
+                                {trail.city[locale]} · {trail[locale]}
+                                <small>{trailTitles[work ?? trail.works[0]][locale]} · {formatRouteDistance(trail, locale)}</small>
+                              </span>
+                            </button>
+                          ))}
+                        </>
+                      )}
                       {foundStories.length > 0 && (
                         <>
                           <div className={s.resultGroupTitle}>
@@ -3646,7 +3795,8 @@ export function AnimeAtlas() {
                           ))}
                         </>
                       )}
-                      {!foundStories.length &&
+                      {!foundTrails.length &&
+                        !foundStories.length &&
                         !foundCreators.length &&
                         !foundPlaces.length &&
                         !foundWorks.length && (
@@ -4043,12 +4193,12 @@ export function AnimeAtlas() {
             labelsVisible={labels}
             arcsVisible={showArcs}
             corridorsVisible={showCorridors}
-            fxEnabled={fxEnabled}
+            fxEnabled={fxEnabled && !activeTrail}
             era={activeEra}
             activeYear={displayYear}
             imperialYear={imperialYear}
             isHistory={isHistory}
-            callout={mapCallout}
+            callout={activeTrail ? null : mapCallout}
             arcs={constellationArcs}
             creatorJourney={
               activeCreator
@@ -4087,7 +4237,8 @@ export function AnimeAtlas() {
             flightCoords={flightCoords}
             onRecord={handleCalloutAction}
             route={walking && !isHistory ? activeRoutePath : []}
-            routeDashed={Boolean(walking && !isHistory && activeRoute.isIntercity)}
+            routeDashed={!activeRoute.useUjiPath}
+            routeLegs={walking && !isHistory ? activeTrail?.legs : undefined}
             walkProgress={walkProgress}
             showFootprint={showFootprint}
             visitedPrefIndices={prefSummary.visitedPrefIndices}
@@ -4098,7 +4249,7 @@ export function AnimeAtlas() {
 
           {/* Legend (#map-key) with Phase Progress Dots + Studio Swatches */}
           {!quizActive && (
-            <details open className={s.legend}>
+            <details open={!activeTrail} className={s.legend}>
               <summary>
                 <span className={s.legendPhaseHead}>
                   <span>
@@ -4172,10 +4323,10 @@ export function AnimeAtlas() {
                   <i className={s.legendDotActive} />
                   {t("当前聚焦", "注目地点", "Active")}
                 </li>
-                {walking && !isHistory && activeRoute.isIntercity && (
+                {walking && !isHistory && (activeTrail ? activeTrail.category === "transit" : !activeRoute.useUjiPath) && (
                   <li>
                     <i className={s.legendRail} />
-                    {t("城际联络（虚线）", "都市間連絡（破線）", "Transit hop")}
+                    {t("站间示意（虚线）", "区間の概略（破線）", "Schematic link (dashed)")}
                   </li>
                 )}
                 {showCorridors && displayYear >= 1964 && (
@@ -4418,33 +4569,60 @@ export function AnimeAtlas() {
           >
             <ChevronLeft size={18} />
           </button>
-          <button
-            type="button"
-            className={s.walkStopPill}
-            onClick={() => showRecord({ kind: "place", id: activeWalkStop.id })}
-          >
-            <span>
-              {Math.max(1, walkIndex + 1)} / {activeRouteStops.length}
-            </span>
-            {activeWalkStop[locale]}
-            {UJI_STOP_META[activeWalkStop.id] && (
-              <small>
-                (
-                {locale === "zh"
-                  ? UJI_STOP_META[activeWalkStop.id].kmZh
-                  : UJI_STOP_META[activeWalkStop.id].km}
-                )
-              </small>
-            )}
-          </button>
-          <button
-            type="button"
-            aria-label={t("下一站", "次の地点", "Next stop")}
-            disabled={walkIndex >= activeRouteStops.length - 1}
-            onClick={() => selectStop(walkIndex + 1)}
-          >
-            <ChevronRight size={18} />
-          </button>
+          {activeTrail && navigationStop ? (
+            <button
+              type="button"
+              className={s.walkForward}
+              aria-label={nextStop ? t("下一站", "次の地点", "Next stop") : t("查看终点详情", "終点の詳細", "View last stop")}
+              onClick={() => nextStop ? selectStop(walkIndex + 1) : showRecord({ kind: "place", id: activeWalkStop.id })}
+            >
+              <span>
+                <small>{nextStop ? t("下一站", "次の地点", "Next stop") : t("终点详情", "終点の詳細", "Last stop")}</small>
+                <b>{navigationStop[locale]}</b>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={s.walkStopPill}
+                onClick={() => showRecord({ kind: "place", id: activeWalkStop.id })}
+              >
+                <span>
+                  {Math.max(1, walkIndex + 1)} / {activeRouteStops.length}
+                </span>
+                <b>{activeWalkStop[locale]}</b>
+                {UJI_STOP_META[activeWalkStop.id] && (
+                  <small>
+                    (
+                    {locale === "zh"
+                      ? UJI_STOP_META[activeWalkStop.id].kmZh
+                      : UJI_STOP_META[activeWalkStop.id].km}
+                    )
+                  </small>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label={t("下一站", "次の地点", "Next stop")}
+                disabled={walkIndex >= activeRouteStops.length - 1}
+                onClick={() => selectStop(walkIndex + 1)}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </>
+          )}
+          {activeTrail && navigationStop && (
+            <a className={s.walkNav} target="_blank" rel="noreferrer"
+              href={`https://www.google.com/maps/dir/?api=1&destination=${navigationStop.coords[1]},${navigationStop.coords[0]}&travelmode=${nextLeg?.mode ?? "walking"}`}>
+              <Navigation size={15}/>
+              <span>
+                {nextStop ? t("导航下一站", "次へ案内", "Navigate next") : t("导航终点", "終点へ", "Navigate here")}
+                {nextLeg && <small>{legLabel(nextLeg, locale)}</small>}
+              </span>
+            </a>
+          )}
         </div>
       ) : null}
 
@@ -4659,6 +4837,18 @@ export function AnimeAtlas() {
                   })()}
                 </div>
               </div>
+
+              {currentWorkTrail && (
+                <button type="button" className={s.planCta}
+                  onClick={() => openGuide({ trail: currentWorkTrail, work: currentWork.id })}>
+                  <Footprints size={20} />
+                  <span>
+                    <strong>{t("查看本作巡礼路线", "この作品の巡礼ルート", "Explore this title’s walks")}</strong>
+                    <small>{currentWorkTrail.city[locale]} · {currentWorkTrail[locale]} · {formatRouteDistance(currentWorkTrail, locale)}</small>
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              )}
 
               {/* Personal Watch Passport Stamps + Deep Link Share */}
               <div className={px.stampBar}>
@@ -5488,7 +5678,11 @@ export function AnimeAtlas() {
                         key={route.id}
                         type="button"
                         className={s.placeRouteBtn}
-                        onClick={() => startRoute(route.id)}
+                        onClick={() => {
+                          const trail = trailById.get(route.id);
+                          if (trail) openGuide({ trail, stop: stopIndex });
+                          else startRoute(route.id);
+                        }}
                       >
                         <Footprints size={14} aria-hidden="true" />
                         <span className={s.placeRouteText}>
@@ -5769,7 +5963,7 @@ export function AnimeAtlas() {
                       rel="noreferrer"
                       className={s.photoLightboxSource}
                     >
-                      <span>{t("维基共享资源原图", "Wikimedia Commons", "Wikimedia Commons")}</span>
+                      <span>{curPhoto.credit ?? t("维基共享资源原图", "Wikimedia Commons", "Wikimedia Commons")}</span>
                       <ExternalLink size={11} />
                     </a>
                   </span>
@@ -5836,7 +6030,7 @@ export function AnimeAtlas() {
             setWorkFilter("");
             setRegionFilter(regionKey);
             setCity(sample?.cityEn ?? "");
-            setMobilePanel(true);
+            setSheet("half");
             if (sample) {
               setPlaceId(sample.id);
               center(sample, 10.2);

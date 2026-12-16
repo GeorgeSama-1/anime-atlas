@@ -32,6 +32,7 @@ export type MapFocus = {
   lon: number;
   lat: number;
   zoom: number;
+  fitRoute?: boolean;
   key: number;
 };
 
@@ -91,6 +92,7 @@ type Props = {
   onSelect: (id: string) => void;
   route: [number, number][];
   routeDashed?: boolean;
+  routeLegs?: { path?: [number, number][] }[];
   walkProgress?: number;
   showFootprint?: boolean;
   visitedPrefIndices?: Set<number>;
@@ -157,6 +159,7 @@ export function AnimeAtlasMap({
   onSelect,
   route,
   routeDashed = false,
+  routeLegs,
   walkProgress = 0,
   showFootprint = true,
   visitedPrefIndices,
@@ -193,6 +196,7 @@ export function AnimeAtlasMap({
     y: number;
   } | null>(null);
   const [isMoving, setIsMoving] = useState(false);
+  const [pauseTiles, setPauseTiles] = useState(false);
   const [burst, setBurst] = useState<FxBurst | null>(null);
   const [flight, setFlight] = useState<FxFlight | null>(null);
   const [stampBanner, setStampBanner] = useState<{
@@ -225,6 +229,7 @@ export function AnimeAtlasMap({
   const stopCameraAnim = useCallback(() => {
     if (animRafRef.current !== null) {
       window.cancelAnimationFrame(animRafRef.current);
+      setPauseTiles(false);
       animRafRef.current = null;
     }
   }, []);
@@ -257,6 +262,8 @@ export function AnimeAtlasMap({
           y: start.y + (target.y - start.y) * ease,
           zoom: limitZoom(start.zoom + (target.zoom - start.zoom) * ease - arcDip),
         };
+        // Avoid fetching street tiles for every intermediate city and zoom level.
+        setPauseTiles(raw < 1 && (dist > 0.015 || Math.abs(target.zoom - start.zoom) > 0.6));
         viewRef.current = next;
         setView(next);
         if (raw < 1) {
@@ -273,13 +280,34 @@ export function AnimeAtlasMap({
 
   useEffect(() => () => stopCameraAnim(), [stopCameraAnim]);
 
+  const base = Math.min(size.width / 13.5, size.height / 20);
+  const routeView = useMemo(() => {
+    if (!routeLegs || route.length < 2) return null;
+    // Fit the road geometry too. A trail can wind well beyond its waypoints.
+    const points = [...route, ...routeLegs.flatMap(leg => leg.path ?? [])];
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, lat]) => project(lat));
+    const west = Math.min(...xs), east = Math.max(...xs);
+    const north = Math.min(...ys), south = Math.max(...ys);
+    const fitScale = Math.min(
+      Math.max(size.width - 132, size.width * 0.55) / Math.max(0.0001, east - west),
+      Math.max(size.height - 182, size.height * 0.45) / Math.max(0.0001, south - north),
+    );
+    return {
+      x: (west + east) / 2,
+      y: (north + south) / 2,
+      zoom: Math.min(15.3, limitZoom(home.zoom + Math.log2(fitScale / base))),
+    };
+  }, [routeLegs, route, size.width, size.height, base]);
+
   useEffect(() => {
     if (!focus) return;
-    const target = { x: focus.lon, y: project(focus.lat), zoom: focus.zoom };
+    const target = focus.fitRoute && routeView
+      ? routeView : { x: focus.lon, y: project(focus.lat), zoom: focus.zoom };
     const dist = Math.hypot(target.x - viewRef.current.x, target.y - viewRef.current.y);
     const dur = Math.min(920, Math.max(460, 460 + dist * 65));
     animateCameraTo(target, dur);
-  }, [focus, animateCameraTo]);
+  }, [focus, routeView, animateCameraTo]);
 
   useEffect(() => {
     const el = surface.current;
@@ -292,7 +320,6 @@ export function AnimeAtlasMap({
     return () => resize.disconnect();
   }, []);
 
-  const base = Math.min(size.width / 13.5, size.height / 20);
   const scale = base * 2 ** (view.zoom - home.zoom);
   const left = view.x - size.width / (2 * scale);
   const top = view.y - size.height / (2 * scale);
@@ -428,12 +455,11 @@ export function AnimeAtlasMap({
   const pixelZoom = Math.log2((scale * 360) / 256);
   const inUji =
     Math.abs(view.x - 135.807) < 0.024 && Math.abs(view.y - project(34.892)) < 0.024;
-  const tileZoom =
-    inUji && view.zoom >= 14 ? 15 : Math.min(17, Math.max(5, Math.round(pixelZoom)));
-  const n = 2 ** tileZoom;
-  const span = 360 / n;
-  const tiles = [];
-  if (view.zoom >= 8) {
+  const detailZoom = Math.min(17, Math.max(5, Math.round(pixelZoom)));
+  // Keep the bundled Uji map visible underneath online, higher-resolution imagery.
+  const tiles: React.ReactNode[] = [];
+  const addTiles = (tileZoom: number, localOnly = false) => {
+    const span = 360 / 2 ** tileZoom;
     for (
       let x = Math.floor((left + 180) / span);
       x <= Math.floor((left + size.width / scale + 180) / span);
@@ -446,9 +472,11 @@ export function AnimeAtlasMap({
       ) {
         const key = `${x}-${y}`;
         const local = tileZoom === 15 && cached.has(key);
+        if (localOnly && !local) continue;
         tiles.push(
           <image
             key={`${tileZoom}/${key}`}
+            onError={event => { event.currentTarget.style.visibility = "hidden"; }}
             x={(x * span - 180 - left) * scale}
             y={(y * span - 180 - top) * scale}
             width={span * scale + 0.4}
@@ -462,6 +490,10 @@ export function AnimeAtlasMap({
         );
       }
     }
+  };
+  if (view.zoom >= 8 && !pauseTiles) {
+    if (inUji && detailZoom > 15) addTiles(15, true);
+    addTiles(detailZoom);
   }
 
   const visible = useMemo(
@@ -560,6 +592,7 @@ export function AnimeAtlasMap({
     <div
       className={`${s.map} ${isMoving ? s.isMoving : ""}`}
       data-territory={territory.id}
+      data-guided={Boolean(routeView)}
     >
       <svg
         ref={surface}
@@ -1077,33 +1110,22 @@ export function AnimeAtlasMap({
         {/* Active Pilgrimage / Production Route (solid walking track vs dashed transit connector) */}
         {route.length > 1 && !hasJourney && !isQuizActive && (
           <g>
-            {routeDashed ? (
-              <>
-                <polyline
-                  points={route.map(([x, y]) => `${px(x)},${py(y)}`).join(" ")}
-                  className={s.routeTransitHalo}
-                />
-                <polyline
-                  points={route.map(([x, y]) => `${px(x)},${py(y)}`).join(" ")}
-                  className={s.routeTransitDash}
-                />
-              </>
-            ) : (
-              <>
-                <polyline
-                  points={route.map(([x, y]) => `${px(x)},${py(y)}`).join(" ")}
-                  className={s.routeHalo}
-                />
-                <polyline
-                  points={route.map(([x, y]) => `${px(x)},${py(y)}`).join(" ")}
-                  className={s.routeBase}
-                />
-                <polyline
-                  points={route.map(([x, y]) => `${px(x)},${py(y)}`).join(" ")}
-                  className={s.routeFlow}
-                />
-              </>
-            )}
+            {(routeLegs
+              ? routeLegs.map((leg, index) => ({
+                  path: leg.path ?? [route[index], route[index + 1]],
+                  dashed: !leg.path,
+                }))
+              : [{ path: route, dashed: routeDashed }]
+            ).map(({ path, dashed }, index) => {
+              const points = path.map(([x, y]) => `${px(x)},${py(y)}`).join(" ");
+              return (
+                <g key={index}>
+                  <polyline points={points} className={dashed ? s.routeTransitHalo : s.routeHalo} />
+                  <polyline points={points} className={dashed ? s.routeTransitDash : s.routeBase} />
+                  {!dashed && <polyline points={points} className={s.routeFlow} />}
+                </g>
+              );
+            })}
             {travelerPoint && (
               <circle
                 cx={travelerPoint.x}
@@ -1203,9 +1225,9 @@ export function AnimeAtlasMap({
                 !(isActive && balloonVisible) &&
                 (isActive || view.zoom < 8 || hasStep) && (
                   <text
-                    x={m.x > size.width * 0.68 ? -15 : 15}
+                    x={m.x > size.width * (routeView ? 0.5 : 0.68) ? -17 : 17}
                     y={hasStep ? 4 : -9}
-                    textAnchor={m.x > size.width * 0.68 ? "end" : "start"}
+                    textAnchor={m.x > size.width * (routeView ? 0.5 : 0.68) ? "end" : "start"}
                     className={`${s.callout} ${isActive ? s.calloutActive : ""}`}
                   >
                     {view.zoom < 8 && !hasStep ? m.city : m.label}
@@ -1342,11 +1364,12 @@ export function AnimeAtlasMap({
         <button
           type="button"
           className={s.resetCamBtn}
-          aria-label={tr("复位日本全图", "日本全図へ戻す", "Reset Japan overview")}
-          onClick={() => animateCameraTo(home, 620)}
+          aria-label={routeView ? tr("显示整条路线", "ルート全体を表示", "Fit entire route") :
+            tr("复位日本全图", "日本全図へ戻す", "Reset Japan overview")}
+          onClick={() => animateCameraTo(routeView ?? home, 620)}
         >
           <LocateFixed size={13} />
-          <span>{tr("复位视图", "全体表示", "Reset view")}</span>
+          <span>{routeView ? tr("路线全景", "ルート全体", "Fit route") : tr("复位视图", "全体表示", "Reset view")}</span>
         </button>
         <div
           className={s.scale}

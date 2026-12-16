@@ -182,6 +182,7 @@ export function buildTripGpx(
   stops: AnimePlace[],
   tripTitle: string,
   locale: AtlasLocale,
+  tracks?: [number, number][][],
 ): string {
   const safeTitle = escapeXml(tripTitle || "Anime Atlas Pilgrimage");
   const nowIso = new Date().toISOString();
@@ -219,10 +220,22 @@ export function buildTripGpx(
     `    <time>${nowIso}</time>`,
     `  </metadata>`,
     wpts,
-    `  <rte>`,
-    `    <name>${safeTitle}</name>`,
-    rtepts,
-    `  </rte>`,
+    ...(tracks?.length ? [
+      `  <trk>`,
+      `    <name>${safeTitle}</name>`,
+      `    <src>© OpenStreetMap contributors · https://www.openstreetmap.org/copyright</src>`,
+      ...tracks.map(path => [
+        "    <trkseg>",
+        ...path.map(([lon, lat]) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`),
+        "    </trkseg>",
+      ].join("\n")),
+      `  </trk>`,
+    ] : [
+      `  <rte>`,
+      `    <name>${safeTitle}</name>`,
+      rtepts,
+      `  </rte>`,
+    ]),
     `</gpx>`,
     "",
   ].join("\n");
@@ -232,6 +245,7 @@ export function buildTripKml(
   stops: AnimePlace[],
   tripTitle: string,
   locale: AtlasLocale,
+  tracks?: [number, number][][],
 ): string {
   const safeTitle = escapeXml(tripTitle || "Anime Atlas Pilgrimage");
 
@@ -263,20 +277,22 @@ export function buildTripKml(
     })
     .join("\n");
 
-  const routeCoords = stops
-    .map((stop) => `${stop.coords[0].toFixed(6)},${stop.coords[1].toFixed(6)},0`)
-    .join(" ");
+  const lines = tracks?.length ? tracks : [stops.map(stop => stop.coords)];
+  const geometry = lines.map(path => [
+    "      <LineString>",
+    "        <tessellate>1</tessellate>",
+    `        <coordinates>${path.map(([lon, lat]) => `${lon.toFixed(6)},${lat.toFixed(6)},0`).join(" ")}</coordinates>`,
+    "      </LineString>",
+  ].join("\n")).join("\n");
 
   const routePlacemark =
     stops.length >= 2
       ? [
           `    <Placemark>`,
           `      <name>${safeTitle}</name>`,
+          ...(tracks?.length ? ["      <description>© OpenStreetMap contributors · https://www.openstreetmap.org/copyright</description>"] : []),
           `      <styleUrl>#animeRoute</styleUrl>`,
-          `      <LineString>`,
-          `        <tessellate>1</tessellate>`,
-          `        <coordinates>${routeCoords}</coordinates>`,
-          `      </LineString>`,
+          lines.length > 1 ? `      <MultiGeometry>\n${geometry}\n      </MultiGeometry>` : geometry,
           `    </Placemark>`,
         ].join("\n")
       : "";

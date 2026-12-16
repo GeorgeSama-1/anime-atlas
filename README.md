@@ -37,11 +37,31 @@ Have you ever wondered while watching anime or planning a trip to Japan:
 - *"How did Japanese animation evolve decade by decade—from 1917 celluloid shorts and 1963 weekly TV anime, through the 1970s mecha wave, 1980s Studio Ghibli & OVA boom, and 1995's Evangelion turning point, all the way to today's global cinema hits?"*
 - *"Which anime classics are beloved in East Asia (Douban & Bangumi) yet overlooked on IMDb—or the other way around—and how can I bundle my favorite anime spots into an offline GPX/KML map for an actual trip to Japan?"*
 
-**Anime Atlas (`anime-atlas`)** brings **13,169 anime & manga titles** (**2,785** curated core works + **10,384** on-demand Bangumi archive pack), **2,847 chronological milestones**, **546 verified locations across all 47 Japanese prefectures**, **709 real-world Wikimedia photos**, and **30 curated pilgrimage routes** into a single paper-parchment & midnight-ink interactive atlas. Pure static frontend—zero backend, zero database, zero API keys.
+**Anime Atlas (`anime-atlas`)** brings **13,169 anime & manga titles** (**2,785** curated core works + **10,384** on-demand Bangumi archive pack), **2,847 chronological milestones**, **546 verified locations across all 47 Japanese prefectures**, **708 real-world Wikimedia photos**, and **30 themed routes and 8 city walks** into a single paper-parchment & midnight-ink interactive atlas. Pure static frontend—zero backend, zero database, zero API keys.
 
 ---
 
 ## Core Features
+
+### Plan a walk around a favorite title
+
+Open **Discover → Plan a story walk**, or search for a title, city, or stop. Select a walk to preview the photos and the time for travel, visits, and breaks. Start at the first stop or pick another one on the list.
+
+![Plan a walk around a favorite title](assets/preview-city-walks.jpg)
+
+| Area | Title | 90 minutes | 3 hours |
+| --- | --- | --- | --- |
+| Tokyo | Your Name. | `tokyo-90` | `tokyo-180` |
+| Hida-Furukawa | Your Name. | `hida-90` | `hida-180` |
+| Uji | Sound! Euphonium | `uji-90` | `uji-180` |
+| Kamakura | Slam Dunk | `kamakura-90` | — |
+| Kamakura | Rascal Does Not Dream | `kamakura-90` | `kamakura-180` |
+
+Open the 90-minute Tokyo walk at the Suga Shrine steps · `/anime?lang=en&mode=pilgrimage&route=tokyo-90&place=shinjuku`
+
+The mobile panel opens to half or full height. Use **Navigate next** to get directions in Google Maps. Times exclude the journey to the start and the return trip. Check venue hours, trains, and local conditions before leaving.
+
+Walking segments in Tokyo, Hida and Kamakura use [OSRM](https://routing.openstreetmap.de/about.html) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Uji uses the existing river walk. GPX and KML include only the mapped walks as tracks. Dashed connections show transfers. [Photo credits and licenses for the 19 images included with these walks](public/assets/anime/city-walks/CREDITS.md)
 
 ### 1. Century Chronicle (1917–2026): Imperial Eras, Historical Geography & Voice Narration
 
@@ -58,10 +78,10 @@ Have you ever wondered while watching anime or planning a trip to Japan:
   </a>
 </p>
 
-### 2. Seichi Junrei Atlas: 546 Locations Across 47 Prefectures & 30 Routes
+### 2. Seichi Junrei Atlas: 546 Locations Across 47 Prefectures · 30 Themed Routes + 8 City Walks
 
 - **Three Curated Location Categories**: Browse **433 Story Stages**, **51 Production & Scouting Sites**, and **62 Museums & Culture Archives** across all 47 prefectures—complete with region/city/type filters, public-access badges, and clear exterior-only notices for active working studios (`public: false`).
-- **Rich Location Dossiers & 709 Real Photos**: Open any pin to inspect scene-to-reality notes, production & scouting history, access transit, suggested visit duration, best season, numbered camera check-in spots, nearby locations with geodesic distance, and a fullscreen **Wikimedia Commons** photo lightbox (709 photos across 178 locations).
+- **Rich Location Dossiers & 708 Real Photos**: Open any pin to inspect scene-to-reality notes, production & scouting history, access transit, suggested visit duration, best season, numbered camera check-in spots, nearby locations with geodesic distance, and a fullscreen **Wikimedia Commons** photo lightbox (708 photos across 187 locations).
 - **30 Walking, Rail & Studio History Routes**: Step through curated routes across Japan—including **Uji River Walk (*Sound! Euphonium*)** with cached high-resolution local street tiles, **Kamakura & Shonan Enoden Coast**, **Gifu Hida & Shirakawa-go**, **Tokyo Shinkai Lights & Shimokitazawa Rock**, **Hokkaido North Trail**, and nationwide studio-history corridors.
 
 > [Try It Live: Uji River Walk (*Sound! Euphonium*, 4 stops with local street tiles) →](https://geohu.com/anime?mode=pilgrimage&route=uji&lang=en) · [Kamakura-Kokomae Crossing (*Slam Dunk*) →](https://geohu.com/anime?mode=pilgrimage&place=kamakura-kokomae-crossing&lang=en)
@@ -128,7 +148,7 @@ Click the **Share** button in the header (or inside any Work, Place, Route, or C
 | `year` / `event` | Jump timeline to a specific year (`1917`–`2026`) or exact chronicle event ID |
 | `work` | Open a title's full archival dossier (supports both core and archive pack IDs) |
 | `place` | Focus and open a pilgrimage location dossier by ID |
-| `route` | Launch one of the 30 curated pilgrimage routes by ID |
+| `route` | Launch a themed route or a city walk by ID |
 | `trip` / `tripName` | Preview a comma-separated list of custom place IDs as a shareable itinerary |
 | `story` / `ch` | Open a landmark Story Chronicle (optional 0-based chapter index `ch`) |
 | `creator` / `stop` | Open a Master Creator trajectory (optional 0-based stop index `stop`) |
@@ -220,7 +240,7 @@ The **source code** of this repository is released under the [MIT License](./LIC
 | :--- | :--- | :--- |
 | Source code & UI | This project | [MIT License](./LICENSE) |
 | Anime & manga metadata | Compiled & cross-referenced from [Bangumi (`bgm.tv`)](https://bgm.tv/) / `bangumi/Archive`, [bangumi-data](https://github.com/bangumi-data/bangumi-data), [AniList](https://anilist.co/), and [Wikidata](https://www.wikidata.org/) | Subject to upstream community licenses; work posters load dynamically at runtime |
-| Location photographs | Served directly from [Wikimedia Commons](https://commons.wikimedia.org/) | Original Commons filenames preserved in `app/anime/place-photos.json` for attribution & license lookup |
+| Location photographs | [Wikimedia Commons](https://commons.wikimedia.org/) | [Photo credits and licenses for the 19 images included with these walks](public/assets/anime/city-walks/CREDITS.md) |
 | Map & street tiles | [Geospatial Information Authority of Japan (国土地理院 / GSI)](https://maps.gsi.go.jp/development/ichiran.html), Natural Earth & OpenStreetMap reference | Historical territorial phases are schematic educational overlays |
 
 - **Respectful Pilgrimage Note**: Active production studios and private sites marked as non-public (`public: false`) are documented strictly for historical and geographic context. Please respect local residents and do not intrude on private workspaces.

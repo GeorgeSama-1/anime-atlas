@@ -418,7 +418,19 @@
   filter: drop-shadow(0 0 8px var(--active));
 }
 
-/* Uji Walking Route */
+/* Keep a dark, continuous walking line legible above busy street labels. */
+.map[data-guided="true"] .tiles { opacity: .64; }
+.map[data-guided="true"] .routeBase { stroke: var(--active); stroke-width: 4.7; opacity: 1; }
+.map[data-guided="true"] .routeFlow { stroke-width: 1; opacity: .65; }
+.map[data-guided="true"] .callout {
+  stroke-width: 7px;
+  font: 700 13px/1 system-ui, sans-serif;
+}
+.map[data-guided="true"] .calloutActive { fill: var(--active); }
+.map[data-guided="true"] .number { font-size: 11px; }
+.map[data-guided="true"] .buttons button { width: 34px; height: 34px; }
+
+/* Walking geometry and schematic transfers */
 .routeHalo {
   fill: none;
   stroke: var(--outline);

@@ -87,10 +87,11 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     render(<AnimeAtlas />);
 
     const chronicleBtn = screen.getByRole("button", { name: "编年史" });
-    const pilgrimageBtn = screen.getByRole("button", { name: "圣地巡礼" });
+    const pilgrimageBtn = screen.getByRole("button", { name: "地图 · 圣地巡礼" });
     expect(chronicleBtn).toHaveAttribute("aria-pressed", "true");
     expect(pilgrimageBtn).toHaveAttribute("aria-pressed", "false");
 
+    fireEvent.click(screen.getByText("图层"));
     const fxBtn = screen.getByRole("button", { name: "特效" });
     expect(fxBtn).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(fxBtn);
@@ -129,8 +130,10 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
               (pl.public ? pl.spotsZh.length >= 2 : pl.spotsZh.length >= 1),
           ) &&
           (photos.length === 0 ||
-            (photos.length >= 3 &&
-              photos.every((ph) => /^https:\/\//.test(ph.url) && Boolean(ph.zh))))
+            (photos.length >= 3 && photos.every(ph => ph.url.startsWith("https://") && Boolean(ph.zh))) ||
+            photos.every(ph =>
+              ph.url.startsWith("/assets/anime/city-walks/") && Boolean(ph.credit && ph.zh && ph.ja && ph.en),
+            ))
         );
       }),
     ).toBe(true);
@@ -265,6 +268,7 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     expect(airingBtn).toHaveAttribute("aria-pressed", "true");
 
     // Open Landmark Story Chronicle (史诗专题)
+    fireEvent.click(screen.getByText("发现"));
     const storyBtn = screen.getByRole("button", { name: "史诗专题" });
     fireEvent.click(storyBtn);
     expect(storyBtn).toHaveAttribute("aria-pressed", "true");
@@ -281,6 +285,7 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     expect(screen.getByRole("heading", { name: /圣地巡礼浪潮与地方振兴奇迹/ })).toBeInTheDocument();
 
     // Open Master Creator Trajectory card (大师行迹)
+    fireEvent.click(screen.getByText("发现"));
     const mastersBtn = screen.getByRole("button", { name: "大师行迹" });
     fireEvent.click(mastersBtn);
     expect(mastersBtn).toHaveAttribute("aria-pressed", "true");
@@ -295,6 +300,7 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     expect(screen.getByRole("heading", { name: /细田守/ })).toBeInTheDocument();
 
     // Switch to Anime Geography Pinpoint Quiz (舆图小试 · 12 rounds)
+    fireEvent.click(screen.getByText("发现"));
     const quizBtn = screen.getByRole("button", { name: "舆图小试" });
     fireEvent.click(quizBtn);
     expect(quizBtn).toHaveAttribute("aria-pressed", "true");
@@ -342,8 +348,8 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
   it("switches to Pilgrimage, filters by region, renders rich place dossier, and navigates nearby sites", () => {
     render(<AnimeAtlas />);
 
-    fireEvent.click(screen.getByRole("button", { name: "圣地巡礼" }));
-    expect(screen.getByRole("button", { name: "圣地巡礼" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "地图 · 圣地巡礼" }));
+    expect(screen.getByRole("button", { name: "地图 · 圣地巡礼" })).toHaveAttribute("aria-pressed", "true");
 
     // Region filter narrows list to Hokkaido sites (including newly added Lake Toya)
     const regionSelect = screen.getByRole("combobox", { name: "选择地区" });
@@ -398,7 +404,7 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
   it("supports kind filters (stage/creation/culture), public-only toggle, 30-route categories, and production dossiers", () => {
     render(<AnimeAtlas />);
 
-    fireEvent.click(screen.getByRole("button", { name: "圣地巡礼" }));
+    fireEvent.click(screen.getByRole("button", { name: "地图 · 圣地巡礼" }));
 
     // Filter to production sites and inspect Asahi Production Miyagi Shiroishi Studio
     fireEvent.click(screen.getByRole("button", { name: "制作" }));

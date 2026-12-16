@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnimeAtlas } from "../anime-atlas";
 import { events, works } from "../chronicle-data";
@@ -140,8 +140,80 @@ describe("Optimization #1: URL Deep Linking & Share State", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByRole("button", { name: "圣地巡礼" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "地图 · 圣地巡礼" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("宇治川路线 · 4 站")).toBeInTheDocument();
+  });
+});
+
+describe("City walk planning and navigation", () => {
+  it("opens Discover, changes work and budget, and starts at a selected stop", async () => {
+    render(<AnimeAtlas />);
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    fireEvent.click(within(nav).getByText("发现"));
+    fireEvent.click(within(nav).getByRole("button", { name: /按作品安排行程/ }));
+    const preview = within(screen.getByRole("dialog", { name: "跟着作品去散步" }));
+    expect(preview.getByText("四谷的黄昏")).toBeInTheDocument();
+    expect(preview.getByText("机动 32 分")).toBeInTheDocument();
+    fireEvent.click(preview.getByRole("button", { name: "飞驒古川" }));
+    expect(preview.getByText("古川的铁道与书架")).toBeInTheDocument();
+    fireEvent.change(preview.getByRole("combobox"), { target: { value: "euphonium" } });
+    fireEvent.click(preview.getByRole("button", { name: "3 小时" }));
+    fireEvent.click(preview.getByRole("button", { name: /久美子长椅/ }));
+    fireEvent.click(preview.getByRole("button", { name: "从此站开始" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "久美子长椅" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute("href",
+      expect.stringMatching(/destination=34\.890208,135\.80941&travelmode=walking/));
+    fireEvent.click(screen.getByRole("button", { name: "下一站" }));
+    expect(await screen.findByRole("heading", { name: "朝雾桥" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "导航终点" })).toBeVisible();
+    await waitFor(() => expect(window.location.search).toContain("place=asagiri"));
+    expect(window.location.search).toContain("route=uji-180");
+  });
+
+  it("loads a saved stop, switches from rail to walking and preserves an existing trip", async () => {
+    setTripStops(["keihan-uji", "shichirigahama-coast"], "既有行程");
+    window.history.replaceState(null, "", "/anime?route=kamakura-180&place=shichirigahama-coast");
+    render(<AnimeAtlas />);
+    expect(await screen.findByRole("heading", { name: "七里滨海岸" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute("href",
+      expect.stringContaining("travelmode=transit"));
+    expect(readPassportSnapshot().trip).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "下一站" }));
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute("href",
+      expect.stringContaining("travelmode=walking"));
+    fireEvent.click(screen.getByRole("button", { name: "追加到我的行程" }));
+    expect(readPassportSnapshot().trip).toEqual([
+      "keihan-uji", "shichirigahama-coast", "kamakura-kokomae-crossing",
+      "enoden-enoshima-station", "enoshima-benten-bridge",
+    ]);
+    expect(readPassportSnapshot().tripName).toBe("既有行程");
+  });
+
+  it("opens a work-specific plan from a dossier and keeps it open after closing the preview", async () => {
+    window.history.replaceState(null, "", "/anime?work=yourname");
+    render(<AnimeAtlas />);
+    const plan = await screen.findByRole("button", { name: /查看本作巡礼路线/ });
+    fireEvent.click(plan);
+    const dialog = screen.getByRole("dialog", { name: "跟着作品去散步" });
+    expect(within(dialog).getByRole("combobox")).toHaveValue("yourname");
+    fireEvent.click(within(dialog).getByRole("button", { name: "关闭路线预览" }));
+    expect(plan).toBeVisible();
+  });
+
+  it("finds a walk by a local place name and supports all three sheet sizes", () => {
+    const { container } = render(<AnimeAtlas />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "四谷" } });
+    fireEvent.click(screen.getByRole("button", { name: /东京 · 四谷的黄昏/ }));
+    fireEvent.click(screen.getByRole("button", { name: "在地图上开始巡礼" }));
+    const spread = container.querySelector("[data-sheet]");
+    expect(spread).toHaveAttribute("data-sheet", "peek");
+    fireEvent.click(screen.getByRole("button", { name: /信浓町站前天桥.*详情/ }));
+    expect(spread).toHaveAttribute("data-sheet", "half");
+    fireEvent.click(screen.getByRole("button", { name: "展开全部" }));
+    expect(spread).toHaveAttribute("data-sheet", "full");
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(spread).toHaveAttribute("data-sheet", "peek");
   });
 });
 
@@ -248,7 +320,7 @@ describe("Optimization #2: Personal Pilgrimage Passport & 47-Prefecture Conquest
 
     // Preview cloned custom trip directly on main map
     fireEvent.click(screen.getByRole("button", { name: "在地图预览路线" }));
-    expect(screen.getByRole("button", { name: "圣地巡礼" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "地图 · 圣地巡礼" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "编辑行程" })).toBeInTheDocument();
   });
 });
@@ -405,6 +477,7 @@ describe("Optimization #5: On This Day, Century Trends & Cross-Platform Catalog 
     expect(screen.getByText(/历史上的今天|近期首播纪念/)).toBeInTheDocument();
 
     // Open Catalog drawer
+    fireEvent.click(screen.getByText("发现"));
     fireEvent.click(screen.getByRole("button", { name: "作品目录" }));
     expect(screen.getByRole("button", { name: "多平台共识榜" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "东亚口碑偏高" })).toBeInTheDocument();

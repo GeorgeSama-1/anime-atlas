@@ -131,7 +131,15 @@ export const ROUTE_CATEGORY_LABELS: Record<
 
 const guide = "https://www.keihan.co.jp/euphonium/assets/img/pamphlet.pdf";
 
-export const places: AnimePlace[] = placesCatalog as unknown as AnimePlace[];
+// Align portrait pins and exported waypoints with the actual pedestrian entrances.
+const trailPins: Record<string, [number, number]> = {
+  "shinanomachi-pedestrian-bridge": [139.71973, 35.67952],
+  shinjuku: [139.72336, 35.6851],
+};
+
+export const places: AnimePlace[] = (placesCatalog as unknown as AnimePlace[]).map(
+  (place) => trailPins[place.id] ? { ...place, coords: trailPins[place.id] } : place,
+);
 
 export const pilgrimageRoutes: PilgrimageRoute[] =
   routesCatalog as unknown as PilgrimageRoute[];

@@ -1,15 +1,17 @@
+import cityPhotos from "./city-photos.json";
 import rawPhotos from "./place-photos.json";
 
 export type PlacePhoto = {
   url: string;
   file: string;
+  credit?: string;
   zh: string;
   ja: string;
   en: string;
 };
 
 export const placePhotosById: Record<string, PlacePhoto[]> =
-  rawPhotos as Record<string, PlacePhoto[]>;
+  { ...rawPhotos, ...cityPhotos };
 
 export function getPlacePhotos(placeId: string): PlacePhoto[] {
   return placePhotosById[placeId] ?? [];
