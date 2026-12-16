@@ -175,7 +175,10 @@ describe("City walk planning and navigation", () => {
     setTripStops(["keihan-uji", "shichirigahama-coast"], "既有行程");
     window.history.replaceState(null, "", "/anime?route=kamakura-180&place=shichirigahama-coast");
     render(<AnimeAtlas />);
-    expect(await screen.findByRole("heading", { name: "七里滨海岸" })).toBeInTheDocument();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("heading", { name: "七里滨海岸" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute("href",
       expect.stringContaining("travelmode=transit"));
     expect(readPassportSnapshot().trip).toHaveLength(2);
@@ -193,11 +196,18 @@ describe("City walk planning and navigation", () => {
   it("opens a work-specific plan from a dossier and keeps it open after closing the preview", async () => {
     window.history.replaceState(null, "", "/anime?work=yourname");
     render(<AnimeAtlas />);
-    const plan = await screen.findByRole("button", { name: /查看本作巡礼路线/ });
+    // Flush the URL hydration microtask before querying the work drawer. Searching
+    // every map marker while it opens can exhaust the async query timeout on CI.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const dossier = screen.getByRole("dialog");
+    const plan = within(dossier).getByRole("button", { name: /查看本作巡礼路线/ });
     fireEvent.click(plan);
     const dialog = screen.getByRole("dialog", { name: "跟着作品去散步" });
     expect(within(dialog).getByRole("combobox")).toHaveValue("yourname");
     fireEvent.click(within(dialog).getByRole("button", { name: "关闭路线预览" }));
+    expect(dossier).toHaveAttribute("open");
     expect(plan).toBeVisible();
   });
 
