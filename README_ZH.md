@@ -10,6 +10,8 @@
 
 <p><a href="https://geohu.com/anime?lang=zh"><strong>立即在线体验（中文界面）→ geohu.com/anime</strong></a></p>
 
+<p><a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4"><strong>下载宣传片</strong></a>（日语 · 0:43 · MP4 · 1080p · 9.9 MB）</p>
+
 <p>
   <a href="https://geohu.com/anime?lang=zh"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="在线体验" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="MIT 协议" /></a>

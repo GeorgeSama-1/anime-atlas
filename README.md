@@ -10,6 +10,8 @@
 
 <p><a href="https://geohu.com/anime?lang=en"><strong>Explore Live Demo (English UI) → geohu.com/anime</strong></a></p>
 
+<p><a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4"><strong>Download the trailer</strong></a> (Japanese · 0:43 · MP4 · 1080p · 9.9 MB)</p>
+
 <p>
   <a href="https://geohu.com/anime?lang=en"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="Live Demo" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="License: MIT" /></a>
