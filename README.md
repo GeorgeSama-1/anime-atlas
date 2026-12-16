@@ -10,8 +10,6 @@
 
 <p><a href="https://geohu.com/anime?lang=en"><strong>Explore Live Demo (English UI) → geohu.com/anime</strong></a></p>
 
-<p><a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4"><strong>Download the trailer</strong></a> (Japanese · 0:43 · MP4 · 1080p · 9.9 MB)</p>
-
 <p>
   <a href="https://geohu.com/anime?lang=en"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="Live Demo" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="License: MIT" /></a>
@@ -21,12 +19,14 @@
 </p>
 
 <p>
-  <a href="https://geohu.com/anime?lang=en">
-    <img src="assets/preview-hero-en.jpg" alt="Anime Atlas — Interactive Century Chronicle (1917–2026), Japanese Era Map, Multi-Platform Ratings & On This Day" width="100%" />
-  </a>
+  <strong>Trailer · Japanese · 0:43</strong> ·
+  <a href="https://www.youtube.com/watch?v=cUyktAjzHKY">Watch on YouTube</a> ·
+  <a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4">Download MP4 (1080p · 9.9 MB)</a>
 </p>
 
 </div>
+
+https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 
 ---
 
@@ -51,6 +51,12 @@ Have you ever wondered while watching anime or planning a trip to Japan:
 - **Zoomable Timeline, Studio Filtering & Read Aloud**: Drag timeline edge handles to isolate any year range, click any studio pill (e.g. *Mushi Production*, *Toei Animation*, *Kyoto Animation*, *Studio Ghibli*) to filter its filmography, toggle browser speech-synthesis narration, and switch between **Paper Parchment Light**, **Midnight Ink Dark**, and ambient seasonal FX.
 
 > [Try It Live: 1963 · Birth of TV Anime & Astro Boy (Mushi Production) →](https://geohu.com/anime?year=1963&lang=en) · [1995 · Neon Genesis Evangelion Turning Point →](https://geohu.com/anime?year=1995&lang=en)
+
+<p>
+  <a href="https://geohu.com/anime?lang=en">
+    <img src="assets/preview-hero-en.jpg" alt="Anime Atlas — Interactive Century Chronicle (1917–2026), Japanese Era Map, Multi-Platform Ratings & On This Day" width="100%" />
+  </a>
+</p>
 
 ### 2. Seichi Junrei Atlas: 546 Locations Across 47 Prefectures & 30 Routes
 

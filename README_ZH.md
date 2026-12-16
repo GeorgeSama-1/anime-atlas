@@ -10,8 +10,6 @@
 
 <p><a href="https://geohu.com/anime?lang=zh"><strong>立即在线体验（中文界面）→ geohu.com/anime</strong></a></p>
 
-<p><a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4"><strong>下载宣传片</strong></a>（日语 · 0:43 · MP4 · 1080p · 9.9 MB）</p>
-
 <p>
   <a href="https://geohu.com/anime?lang=zh"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="在线体验" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="MIT 协议" /></a>
@@ -21,12 +19,14 @@
 </p>
 
 <p>
-  <a href="https://geohu.com/anime?lang=zh">
-    <img src="assets/preview-hero-zh.jpg" alt="动漫志实机界面：1917—2026 百年编年史、日本年号与历史地图、多平台评分与历史上的今天" width="100%" />
-  </a>
+  <strong>宣传片 · 日语 · 0:43</strong> ·
+  <a href="https://www.youtube.com/watch?v=cUyktAjzHKY">在 YouTube 观看</a> ·
+  <a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4">下载 MP4（1080p · 9.9 MB）</a>
 </p>
 
 </div>
+
+https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 
 ---
 
@@ -51,6 +51,12 @@
 - **时间轴缩放、制作社筛选与语音朗读**：拖动时间轴两端手柄聚焦任意年代区间；点击任意制作公司（如虫制作、东映动画、京都动画、吉卜力）快速筛选全系作品；支持浏览器语音朗读、浅色宣纸 / `.dark` 夜间墨色双主题与可开关季节氛围粒子动效。
 
 > [点击直达：1963 昭和三十八年 · 《铁臂阿童木》与虫制作 →](https://geohu.com/anime?year=1963&lang=zh) · [1995 平成七年 · 世纪末新浪潮 →](https://geohu.com/anime?year=1995&lang=zh)
+
+<p>
+  <a href="https://geohu.com/anime?lang=zh">
+    <img src="assets/preview-hero-zh.jpg" alt="动漫志实机界面：1917—2026 百年编年史、日本年号与历史地图、多平台评分与历史上的今天" width="100%" />
+  </a>
+</p>
 
 ### 2. 日本圣地巡礼图鉴：全 47 都道府县 546 处考据地点 & 30 条精选路线
 

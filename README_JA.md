@@ -10,8 +10,6 @@
 
 <p><a href="https://geohu.com/anime?lang=ja"><strong>ライブデモを体験（日本語 UI）→ geohu.com/anime</strong></a></p>
 
-<p><a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4"><strong>紹介映像をダウンロード</strong></a>（日本語 · 0:43 · MP4 · 1080p · 9.9 MB）</p>
-
 <p>
   <a href="https://geohu.com/anime?lang=ja"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="ライブデモ" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="MIT ライセンス" /></a>
@@ -21,12 +19,14 @@
 </p>
 
 <p>
-  <a href="https://geohu.com/anime?lang=ja">
-    <img src="assets/preview-hero-en.jpg" alt="アニメ誌（Anime Atlas）— 1917–2026 日本アニメ百年編年史・全国聖地巡礼マップ・多サイト評価比較" width="100%" />
-  </a>
+  <strong>紹介映像 · 日本語 · 0:43</strong> ·
+  <a href="https://www.youtube.com/watch?v=cUyktAjzHKY">YouTube で見る</a> ·
+  <a href="https://github.com/GeorgeSama-1/anime-atlas/raw/main/assets/anime-atlas-ja.mp4">MP4 をダウンロード（1080p · 9.9 MB）</a>
 </p>
 
 </div>
+
+https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 
 ---
 
@@ -51,6 +51,12 @@
 - **タイムライン拡大・制作会社絞り込み・音声読み上げ**：タイムライン両端のハンドルで任意の年代を拡大でき、制作会社バッジ（虫プロ、東映アニメーション、京都アニメーション、スタジオジブリ等）から作品群を一括絞り込み可能。ブラウザー音声読み上げ、季節の演出エフェクト、ライト / `.dark` ダークテーマ切替にも対応しています。
 
 > [ライブで試す：1963 年 昭和 38 年 · 『鉄腕アトム』と虫プロダクション →](https://geohu.com/anime?year=1963&lang=ja) · [1995 年 平成 7 年 · 世紀末ニューウェーブ →](https://geohu.com/anime?year=1995&lang=ja)
+
+<p>
+  <a href="https://geohu.com/anime?lang=ja">
+    <img src="assets/preview-hero-en.jpg" alt="アニメ誌（Anime Atlas）— 1917–2026 日本アニメ百年編年史・全国聖地巡礼マップ・多サイト評価比較" width="100%" />
+  </a>
+</p>
 
 ### 2. 全国聖地巡礼図鑑：47 都道府県 546 スポット & 30 ルート
 
