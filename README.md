@@ -26,22 +26,6 @@
 
 </div>
 
-<p align="center">
-  <a href="https://geohu.com/anime">
-      <img src="docs/screenshots/hero-zh.jpg" alt="动漫志 · Anime Atlas — 百年编年史与圣地巡礼地图" width="760">
-  </a>
-</p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/pilgrimage-map.jpg" alt="圣地巡礼图鉴：546 个地点与 30 条路线"></td>
-    <td width="50%"><img src="docs/screenshots/uji-route.jpg" alt="宇治川步行线：圣地巡礼路线详情"></td>
-    <tr>
-    <td align="center"><sub>圣地巡礼图鉴 · 546 个地点 / 30 条路线</sub></td>
-      <td align="center"><sub>巡礼路线详情 · 以宇治川步行线为例</sub></td>
-  </tr>
-</table>
-
 ---
 
 ## Why It's Fun to Explore
