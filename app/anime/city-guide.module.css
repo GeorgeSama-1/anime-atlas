@@ -85,9 +85,9 @@
 }
 .choices {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) auto auto;
-  gap: 20px;
-  margin-bottom: 20px;
+  grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1.35fr);
+  gap: 14px 18px;
+  margin-bottom: 18px;
 }
 .field {
   display: flex;
@@ -276,16 +276,45 @@
   border-radius: 6px;
   gap: 3px;
 }
-.timebar span:first-child,
-.times span:nth-child(2)::before {
+.sceneTabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 65%, var(--wash));
+}
+.sceneTabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  min-height: 30px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--paper);
+}
+.sceneTabs button[aria-pressed="true"] {
+  background: var(--red);
+  border-color: transparent;
+  color: #fffaf0;
+}
+:global(.dark) .sceneTabs button[aria-pressed="true"] {
+  background: #b84a32;
+  color: #fffaf0;
+}
+.timebar span[data-seg="stay"],
+.times span[data-seg="stay"]::before {
   background: var(--red);
 }
-.timebar span:nth-child(2),
-.times span:nth-child(3)::before {
+.timebar span[data-seg="walk"],
+.times span[data-seg="walk"]::before {
   background: var(--jade);
 }
-.timebar span:last-child,
-.times span:last-child::before {
+.timebar span[data-seg="transit"],
+.times span[data-seg="transit"]::before {
   background: var(--gold);
 }
 .times {

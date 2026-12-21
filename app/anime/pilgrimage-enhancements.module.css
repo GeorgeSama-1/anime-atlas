@@ -1,0 +1,575 @@
+/* ==========================================================================
+   Pilgrimage Enhancements: P0 Route Badges/Optional Stops, P1 Scene Compare,
+   and P2 Progressive Field Intel — Light Parchment & Midnight Ink (.dark)
+   ========================================================================== */
+
+/* ---------- P0: CityGuide Mode / Difficulty / Slope / Optional Stops ---------- */
+.metaStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.modeBadge,
+.diffBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: 600 11.5px/1.25 system-ui, sans-serif;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--wash) 70%, var(--paper));
+  color: var(--ink);
+}
+
+.modeBadge[data-mode="walk"] {
+  border-color: color-mix(in srgb, var(--jade, #386c63) 45%, var(--line));
+  color: var(--jade, #386c63);
+}
+
+.modeBadge[data-mode="transit_walk"] {
+  border-color: color-mix(in srgb, #2d6688 45%, var(--line));
+  color: #2d6688;
+}
+
+.modeBadge[data-mode="drive_walk"] {
+  border-color: color-mix(in srgb, var(--red) 48%, var(--line));
+  color: var(--red);
+}
+
+:global(.dark) .modeBadge[data-mode="transit_walk"] {
+  color: #7cc4ea;
+  border-color: rgba(124, 196, 234, 0.35);
+}
+
+.diffBadge[data-diff="moderate"],
+.diffBadge[data-diff="challenging"] {
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--line));
+  background: color-mix(in srgb, var(--gold) 12%, var(--paper));
+}
+
+.slopeBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--wash) 52%, var(--paper));
+  font: 500 12px/1.45 system-ui, sans-serif;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.slopeBox svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--red);
+}
+
+.optionalToggleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 65%, var(--line));
+  background: color-mix(in srgb, var(--gold) 8%, var(--paper));
+  cursor: pointer;
+  font: 500 12px/1.4 system-ui, sans-serif;
+  color: var(--ink);
+}
+
+.optionalToggleRow input {
+  margin-top: 2px;
+  accent-color: var(--red);
+  flex: none;
+}
+
+.optionalToggleBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.optionalToggleHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.optionalTag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  color: color-mix(in srgb, var(--gold) 65%, var(--ink));
+  white-space: nowrap;
+}
+
+.mustTag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 13%, transparent);
+  color: var(--red);
+  margin-left: 5px;
+  vertical-align: middle;
+}
+
+.optionalHintText {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---------- P1: Scene Comparison Widget ---------- */
+.compareCard {
+  margin-top: 12px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--red) 24%, var(--line));
+  background: color-mix(in srgb, var(--wash) 44%, var(--paper));
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+}
+
+.compareCardCompact {
+  margin-top: 8px;
+}
+
+.compareHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--wash) 75%, var(--paper));
+}
+
+.compareTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compareTitleWrap strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.compareEpPill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 14%, var(--paper));
+  color: var(--red);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compareModeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.compareModePills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.compareBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  min-height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 11.5px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.compareBtn:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.compareBtn[aria-pressed="true"] {
+  background: var(--red);
+  border-color: transparent;
+  color: #fffaf0;
+}
+
+:global(.dark) .compareBtn[aria-pressed="true"] {
+  background: #b84a32;
+  color: #fffaf0;
+}
+
+.compareStage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #171c26;
+  overflow: hidden;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.comparePhoto {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.compareOverlayImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.compareSplitClip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.compareDivider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fffaf0;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  transform: translateX(-1px);
+}
+
+.compareHandle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #b5452f;
+  color: #fffaf0;
+  border: 2px solid #fffaf0;
+  display: grid;
+  place-items: center;
+  font: 700 11px/1 system-ui, sans-serif;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.compareSvgOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.compareCornerTag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(16, 18, 24, 0.76);
+  color: #fffaf0;
+  font: 600 11px/1.25 system-ui, sans-serif;
+  backdrop-filter: blur(4px);
+}
+
+.compareCornerRight {
+  left: auto;
+  right: 8px;
+}
+
+.compareRangeWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.compareRangeWrap input[type="range"] {
+  flex: 1;
+  accent-color: var(--red);
+}
+
+.compareBody {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.compareSceneTitle {
+  font: 700 14px/1.35 var(--section-serif);
+  color: var(--ink);
+  margin: 0;
+}
+
+.compareText {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.compareSpotRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.compareSpotRow svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--red);
+}
+
+.compareCues {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.compareFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.compareFoot a {
+  color: var(--red);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+}
+
+.compareFoot a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- P2: Progressive Pilgrimage Field-Info Accordion ---------- */
+.intelDetails {
+  margin-top: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--wash) 38%, var(--paper));
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+}
+
+.intelSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.intelSummary::-webkit-details-marker {
+  display: none;
+}
+
+.intelSummaryLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.intelSummaryLeft svg {
+  color: var(--red);
+  flex: none;
+}
+
+.intelPreviewPills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.intelMiniPill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.intelMiniPillWarn {
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--line));
+  background: color-mix(in srgb, var(--gold) 12%, var(--paper));
+  color: color-mix(in srgb, var(--gold) 65%, var(--ink));
+}
+
+.intelBody {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.intelGroup {
+  padding-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.intelGroupTitle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.intelList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.intelItem {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.intelItemHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.intelItemHead strong {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.intelItemMeta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.intelAlertItem {
+  border-left: 3px solid var(--gold);
+}
+
+.intelAlertItem[data-level="high"] {
+  border-left-color: var(--red);
+}
+
+.intelUpdated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.intelLink {
+  color: var(--red);
+  text-decoration: none;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.intelLink:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 680px) {
+  .compareHeader {
+    flex-wrap: wrap;
+  }
+
+  .compareBtn {
+    min-height: 34px;
+    padding: 5px 10px;
+  }
+
+  .intelSummary {
+    padding: 10px 12px;
+  }
+}

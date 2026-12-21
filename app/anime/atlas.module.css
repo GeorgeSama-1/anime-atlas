@@ -3434,7 +3434,13 @@
 .legCard button svg { flex: none; }
 .legCard small { color: var(--muted); font-size: 11px; }
 .legCard a { color: inherit; text-decoration: underline; }
-.trailEdit { font: 600 12px/1.5 system-ui, sans-serif; }
+.trailEdit {
+  font: 600 12px/1.4 system-ui, sans-serif;
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 11%, transparent);
+}
 .legCard button:hover, .trailEdit:hover { text-decoration: underline; }
 
 .walkPhotoBanner {

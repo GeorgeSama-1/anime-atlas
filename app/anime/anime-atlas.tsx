@@ -7,6 +7,7 @@ import {
   Bookmark,
   Calendar,
   Camera,
+  Car,
   Check,
   ChevronDown,
   ChevronUp,
@@ -18,6 +19,7 @@ import {
   Crosshair,
   Download,
   ExternalLink,
+  Film,
   Flame,
   Footprints,
   Info,
@@ -158,7 +160,24 @@ import {
   OnThisDayBanner,
 } from "./catalog-insights";
 import { CityGuide, type GuideSelection } from "./city-guide";
-import { cityTrails, legLabel, trailById, trailForWork, trailStops, trailTitles, type TrailWork } from "./city-trails";
+import {
+  cityTrails,
+  computeTrailPlan,
+  formatMinutesRange,
+  legGoogleTravelMode,
+  legLabel,
+  resolveTrail,
+  trailById,
+  trailForWork,
+  trailStops,
+  trailTitles,
+  TRANSPORT_MODE_LABELS,
+  type TrailWork,
+} from "./city-trails";
+import { hasSceneComparison } from "./scene-comparisons";
+import { SceneCompareCard } from "./scene-compare";
+import { PilgrimageIntelPanel } from "./pilgrimage-intel-panel";
+import enh from "./pilgrimage-enhancements.module.css";
 import px from "./passport-extras.module.css";
 import s from "./atlas.module.css";
 
@@ -515,6 +534,7 @@ export function AnimeAtlas() {
   const [copiedPlaceId, setCopiedPlaceId] = useState<string | null>(null);
   const [walking, setWalking] = useState(false);
   const [activeRouteId, setActiveRouteId] = useState<string>("uji");
+  const [activeOptionalStops, setActiveOptionalStops] = useState<string[]>([]);
   const [playing, setPlaying] = useState(false);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -835,20 +855,37 @@ export function AnimeAtlas() {
     };
   }, [effectiveCustomTripIds, sharedTripIds, sharedTripName, passport.tripName]);
 
+  const activeOptionalSet = useMemo(
+    () => new Set(activeOptionalStops),
+    [activeOptionalStops],
+  );
   const activeRoute = useMemo(() => {
     if (activeRouteId === CUSTOM_TRIP_ROUTE_ID && customTripRoute) {
       return customTripRoute;
     }
-    return routesById.get(activeRouteId) ?? pilgrimageRoutes[0];
+    return routesById.get(activeRouteId) ?? resolveTrail(activeRouteId) ?? pilgrimageRoutes[0];
   }, [activeRouteId, customTripRoute]);
-  const activeTrail = walking ? trailById.get(activeRouteId) : undefined;
-  const activeRouteStops = useMemo(
-    () => activeTrail ? trailStops(activeTrail) : activeRoute.stops.flatMap(id => placeById.get(id) ?? []),
-    [activeRoute, activeTrail],
+  const activeTrail = walking ? resolveTrail(activeRouteId) : undefined;
+  const activeTrailPlan = useMemo(
+    () => (activeTrail ? computeTrailPlan(activeTrail, activeOptionalSet) : undefined),
+    [activeTrail, activeOptionalSet],
   );
-  const walkTracks = useMemo(() => activeTrail
-    ? activeTrail.legs.flatMap(leg => leg.path ? [leg.path] : [])
-    : activeRoute.useUjiPath ? [ujiWalk.path] : undefined, [activeTrail, activeRoute]);
+  const activeRouteStops = useMemo(
+    () =>
+      activeTrail
+        ? trailStops(activeTrail, activeOptionalSet)
+        : activeRoute.stops.flatMap((id) => placeById.get(id) ?? []),
+    [activeRoute, activeTrail, activeOptionalSet],
+  );
+  const walkTracks = useMemo(
+    () =>
+      activeTrailPlan
+        ? activeTrailPlan.legs.flatMap((leg) => (leg.path ? [leg.path] : []))
+        : activeRoute.useUjiPath
+          ? [ujiWalk.path]
+          : undefined,
+    [activeTrailPlan, activeRoute],
+  );
   const activeRoutePath = useMemo<[number, number][]>(
     () =>
       activeRoute.useUjiPath
@@ -891,7 +928,7 @@ export function AnimeAtlas() {
     ? activeRouteStops[Math.max(0, walkIndex)] ?? activeRouteStops[0]
     : null;
   const nextStop = walking ? activeRouteStops[walkIndex + 1] : undefined;
-  const nextLeg = activeTrail?.legs[walkIndex];
+  const nextLeg = activeTrailPlan?.legs[walkIndex];
   const navigationStop = nextStop ?? activeWalkStop;
   useEffect(() => {
     if (ledger.current) ledger.current.scrollTop = 0;
@@ -1172,12 +1209,27 @@ export function AnimeAtlas() {
 
   const currentPlaceRoutes = useMemo(() => {
     if (!currentPlace) return [];
-    return [...cityTrails, ...pilgrimageRoutes]
-      .map((route) => {
-        const stopIndex = route.stops.indexOf(currentPlace.id);
-        return stopIndex >= 0 ? { route, stopIndex } : null;
-      })
-      .filter((item): item is { route: PilgrimageRoute; stopIndex: number } => Boolean(item));
+    const results: { route: PilgrimageRoute; stopIndex: number; optionalId?: string }[] = [];
+    for (const trail of cityTrails) {
+      const coreIdx = trail.stops.indexOf(currentPlace.id);
+      if (coreIdx >= 0) {
+        results.push({ route: trail, stopIndex: coreIdx });
+      } else {
+        const optVisit = trail.visits.find(
+          (v) => v.id === currentPlace.id && v.priority === "optional",
+        );
+        if (optVisit) {
+          const withOpt = computeTrailPlan(trail, new Set([optVisit.id])).visits;
+          const idx = withOpt.findIndex((v) => v.id === optVisit.id);
+          results.push({ route: trail, stopIndex: Math.max(0, idx), optionalId: optVisit.id });
+        }
+      }
+    }
+    for (const route of pilgrimageRoutes) {
+      const stopIndex = route.stops.indexOf(currentPlace.id);
+      if (stopIndex >= 0) results.push({ route, stopIndex });
+    }
+    return results;
   }, [currentPlace]);
 
   const nearbyPlaces = useMemo(() => {
@@ -1591,7 +1643,7 @@ export function AnimeAtlas() {
   );
 
   const startRoute = useCallback(
-    (routeId: string, startIndex = 0) => {
+    (routeId: string, startIndex = 0, optionalStops: string[] = []) => {
       if (routeId === CUSTOM_TRIP_ROUTE_ID) {
         const ids = (sharedTripIds ?? passport.trip).filter((id) => placeById.has(id));
         const stops = ids.map((id) => placeById.get(id)!);
@@ -1605,6 +1657,7 @@ export function AnimeAtlas() {
         setRegionFilter("");
         setCity("");
         setWorkFilter("");
+        setActiveOptionalStops([]);
         setActiveRouteId(CUSTOM_TRIP_ROUTE_ID);
         setWalking(true);
         setShowStages(true);
@@ -1621,9 +1674,11 @@ export function AnimeAtlas() {
       }
       setSharedTripIds(null);
       setSharedTripName(undefined);
-      const target =
-        routesById.get(routeId) ?? pilgrimageRoutes[0];
-      const stops = target.stops.flatMap((id) => placeById.get(id) ?? []);
+      const resolvedTrail = resolveTrail(routeId);
+      const target = resolvedTrail ?? routesById.get(routeId) ?? pilgrimageRoutes[0];
+      const stops = resolvedTrail
+        ? trailStops(resolvedTrail, new Set(optionalStops))
+        : target.stops.flatMap((id) => placeById.get(id) ?? []);
       if (!stops.length) return;
       setMode("pilgrimage");
       setCreatorId(null);
@@ -1633,6 +1688,7 @@ export function AnimeAtlas() {
       setRegionFilter("");
       setCity("");
       setWorkFilter("");
+      setActiveOptionalStops(resolvedTrail ? optionalStops : []);
       setActiveRouteId(target.id);
       setWalking(true);
       setShowStages(true);
@@ -1646,12 +1702,14 @@ export function AnimeAtlas() {
       setPlaceId(start.id);
       center(
         start,
-        target.useUjiPath || trailById.has(target.id)
+        target.useUjiPath || (resolvedTrail && resolvedTrail.transportMode !== "drive_walk")
           ? 15.2
-          : target.isIntercity
-            ? 8.2
-            : 13.4,
-        startIndex === 0 && trailById.has(target.id),
+          : resolvedTrail?.transportMode === "drive_walk"
+            ? 12.2
+            : target.isIntercity
+              ? 8.2
+              : 13.4,
+        startIndex === 0 && Boolean(resolvedTrail),
       );
     },
     [center, passport.trip, sharedTripIds],
@@ -1883,7 +1941,7 @@ export function AnimeAtlas() {
         }
       }
       if (parsed.route) {
-        const target = routesById.get(parsed.route);
+        const target = routesById.get(parsed.route) ?? resolveTrail(parsed.route);
         if (target) {
           const stopId =
             parsed.place && target.stops.includes(parsed.place)
@@ -2326,6 +2384,7 @@ export function AnimeAtlas() {
       trail: activeTrail ?? cityTrails[0],
       stop: activeTrail ? Math.max(walkIndex, 0) : 0,
       work: activeTrail ? guideWork : undefined,
+      optionalStops: activeTrail ? activeOptionalStops : [],
     });
   };
 
@@ -2370,8 +2429,8 @@ export function AnimeAtlas() {
                 }}>
                   <Footprints size={20} />
                   <span>
-                    <strong>{t("按作品安排行程", "作品別ルート", "Plan a story walk")}</strong>
-                    <small>{t("4 个目的地 · 90 分钟或 3 小时", "4エリア · 90分または3時間", "4 areas · 90 min or 3 hours")}</small>
+                    <strong>{t("按作品安排行程", "作品別巡礼プラン", "Plan a pilgrimage")}</strong>
+                    <small>{t("步行 · 公共交通 · 自驾 · 可选扩展", "徒歩・公共交通・車・任意拡張", "Walk · Transit · Drive · Optional stops")}</small>
                   </span>
                   <ChevronRight size={16} />
                 </button>
@@ -2625,12 +2684,15 @@ export function AnimeAtlas() {
       </header>
 
       {guide && (
-        <CityGuide locale={locale} initial={guide} onClose={() => setGuide(null)}
-          onStart={(id, stop, work) => {
+        <CityGuide
+          locale={locale}
+          initial={guide}
+          onClose={() => setGuide(null)}
+          onStart={(id, stop, work, optionalStops) => {
             setGuideWork(work);
             setGuide(null);
             setQuery("");
-            startRoute(id, stop);
+            startRoute(id, stop, optionalStops);
           }}
         />
       )}
@@ -2918,9 +2980,11 @@ export function AnimeAtlas() {
                     {ROUTE_CATEGORY_LABELS[activeRoute.category][locale]} ·{" "}
                     {Math.max(1, walkIndex + 1)} / {activeRouteStops.length}
                   </span>
-                  {activeTrail ? (
+                  {activeTrail && activeTrailPlan ? (
                     <button type="button" className={s.trailEdit} onClick={() => openGuide()}>
-                      {activeTrail.city[locale]} · {activeTrail.minutes}{t(" 分钟","分"," min")} · {t("调整行程","変更","Edit")}
+                      {TRANSPORT_MODE_LABELS[activeTrail.transportMode][locale]} ·{" "}
+                      {formatMinutesRange(activeTrailPlan.durationRange, locale)} ·{" "}
+                      {t("调整行程", "変更", "Edit")}
                     </button>
                   ) : UJI_STOP_META[activeWalkStop.id] ? (
                     <span className={s.imperialPill}>
@@ -2980,15 +3044,28 @@ export function AnimeAtlas() {
                   {activeRoute.stopNotes?.[activeWalkStop.id]?.[locale] ??
                     placeDetail(activeWalkStop, locale)}
                 </p>
-                {activeTrail && (
+                {activeTrail && activeTrailPlan && (
                   <div className={s.legCard}>
-                    <strong><Clock size={14}/>{t("建议停留", "滞在目安", "Allow")} {activeTrail.visits[Math.max(0, walkIndex)].stay}{t(" 分钟", "分", " min")}</strong>
+                    <strong>
+                      <Clock size={14} />
+                      {t("建议停留", "滞在目安", "Allow")}{" "}
+                      {activeTrailPlan.visits[Math.max(0, walkIndex)]?.stay ?? 20}
+                      {t(" 分钟", "分", " min")}
+                    </strong>
                     {nextStop && nextLeg ? (
                       <button type="button" onClick={() => selectStop(walkIndex + 1)}>
-                        {nextLeg.mode === "walking" ? <Footprints size={14}/> : <TrainFront size={14}/>}
+                        {nextLeg.mode === "driving" ? (
+                          <Car size={14} />
+                        ) : nextLeg.mode === "walking" ? (
+                          <Footprints size={14} />
+                        ) : (
+                          <TrainFront size={14} />
+                        )}
                         <span>{legLabel(nextLeg, locale)} → {nextStop[locale]}</span>
                       </button>
-                    ) : <span>{t("已到路线终点", "ルートの終点", "End of walk")}</span>}
+                    ) : (
+                      <span>{t("已到路线终点", "ルートの終点", "End of route")}</span>
+                    )}
                     <small>
                       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
                       {activeTrail.cityKey !== "uji" && <> · <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">OSRM</a></>}
@@ -2996,10 +3073,16 @@ export function AnimeAtlas() {
                   </div>
                 )}
                 <p className={s.walkTransitHint}>
-                  {activeTrail?.category === "walk" ? <Footprints size={12} /> : <TrainFront size={12} />}
+                  {activeTrail?.transportMode === "drive_walk" ? (
+                    <Car size={12} />
+                  ) : activeTrail?.transportMode === "walk" ? (
+                    <Footprints size={12} />
+                  ) : (
+                    <TrainFront size={12} />
+                  )}
                   <span>
                     {routeTransit(activeRoute, locale)}
-                    {(activeTrail ? activeTrail.category === "transit" : !activeRoute.useUjiPath) && (
+                    {(activeTrail ? activeTrail.transportMode !== "walk" : !activeRoute.useUjiPath) && (
                       <>
                         {" "}
                         {t(
@@ -3029,6 +3112,31 @@ export function AnimeAtlas() {
                     </ul>
                   </div>
                 )}
+                {hasSceneComparison(activeWalkStop.id) && (
+                  <details className={enh.intelDetails}>
+                    <summary className={enh.intelSummary}>
+                      <span className={enh.intelSummaryLeft}>
+                        <Film size={13} aria-hidden="true" />
+                        <span>{t("动画场景与实景对照", "シーン対照・撮影ガイド", "Scene Match & Framing")}</span>
+                      </span>
+                      <ChevronDown size={14} aria-hidden="true" style={{ color: "var(--muted)", flex: "none" }} />
+                    </summary>
+                    <div style={{ padding: "0 8px 10px" }}>
+                      <SceneCompareCard
+                        key={`walk-sc-${activeWalkStop.id}`}
+                        placeId={activeWalkStop.id}
+                        locale={locale}
+                        compact
+                        workId={activeTrail?.works[0]}
+                      />
+                    </div>
+                  </details>
+                )}
+                <PilgrimageIntelPanel
+                  key={`walk-intel-${activeWalkStop.id}`}
+                  placeId={activeWalkStop.id}
+                  locale={locale}
+                />
                 <div className={s.leadActions}>
                   <a
                     className={s.primaryAction}
@@ -3037,18 +3145,34 @@ export function AnimeAtlas() {
                         ? ujiWalk.directions
                         : activeRoute.id === CUSTOM_TRIP_ROUTE_ID
                           ? buildGoogleMapsTripUrl(activeRouteStops).url
-                          : `https://www.google.com/maps/dir/?api=1&destination=${activeWalkStop.coords[1]},${activeWalkStop.coords[0]}&travelmode=${activeRoute.isIntercity ? "transit" : "walking"}`
+                          : `https://www.google.com/maps/dir/?api=1&destination=${activeWalkStop.coords[1]},${activeWalkStop.coords[0]}&travelmode=${
+                              activeTrail
+                                ? activeTrail.transportMode === "drive_walk"
+                                  ? "driving"
+                                  : activeTrail.transportMode === "transit_walk"
+                                    ? "transit"
+                                    : "walking"
+                                : activeRoute.isIntercity
+                                  ? "transit"
+                                  : "walking"
+                            }`
                     }
                     target="_blank"
                     rel="noreferrer"
                   >
-                    <Footprints size={14} />
+                    {activeTrail?.transportMode === "drive_walk" ? (
+                      <Car size={14} />
+                    ) : (
+                      <Footprints size={14} />
+                    )}
                     <span>
                       {activeRoute.useUjiPath
                         ? t("打开步行导航", "徒歩ルート案内", "Walking directions")
                         : activeRoute.id === CUSTOM_TRIP_ROUTE_ID
                           ? t("打开多点导航", "Googleマップ経路", "Multi-stop directions")
-                          : t("地图导航本站", "この地点へ案内", "Navigate here")}
+                          : activeTrail?.transportMode === "drive_walk"
+                            ? t("自驾导航本站", "車ルート案内", "Driving directions")
+                            : t("地图导航本站", "この地点へ案内", "Navigate here")}
                     </span>
                     <ExternalLink size={12} />
                   </a>
@@ -3131,10 +3255,11 @@ export function AnimeAtlas() {
                       type="button"
                       className={px.stampBtn}
                       onClick={() => {
+                        const stopIds = activeRouteStops.map((stop) => stop.id);
                         if (activeTrail && passport.trip.length) {
-                          setTripStops([...passport.trip, ...activeRoute.stops]);
+                          setTripStops([...passport.trip, ...stopIds]);
                         } else {
-                          setTripStops(activeRoute.stops, activeRoute[locale]);
+                          setTripStops(stopIds, activeRoute[locale]);
                         }
                         setPassportTab("trip");
                         setPassportOpen(true);
@@ -3205,8 +3330,8 @@ export function AnimeAtlas() {
                 <button type="button" className={s.planCta} onClick={() => openGuide()}>
                   <Footprints size={22} />
                   <span>
-                    <strong>{t("按作品安排行程", "作品別ルート", "Plan a story walk")}</strong>
-                    <small>{t("东京 · 飞驒古川 · 宇治 · 镰仓", "東京 · 飛騨古川 · 宇治 · 鎌倉", "Tokyo · Hida-Furukawa · Uji · Kamakura")}</small>
+                    <strong>{t("按作品安排巡礼", "作品別巡礼プラン", "Plan a pilgrimage")}</strong>
+                    <small>{t("宇治 · 湘南藤泽 · 东京 · 飞驒古川（步行 / 公共交通 / 自驾）", "宇治・湘南藤沢・東京・飛騨古川（徒歩・電車・車）", "Uji · Shonan & Fujisawa · Tokyo · Hida (Walk / Rail / Drive)")}</small>
                   </span>
                   <ChevronRight size={16} />
                 </button>
@@ -4615,7 +4740,7 @@ export function AnimeAtlas() {
           )}
           {activeTrail && navigationStop && (
             <a className={s.walkNav} target="_blank" rel="noreferrer"
-              href={`https://www.google.com/maps/dir/?api=1&destination=${navigationStop.coords[1]},${navigationStop.coords[0]}&travelmode=${nextLeg?.mode ?? "walking"}`}>
+              href={`https://www.google.com/maps/dir/?api=1&destination=${navigationStop.coords[1]},${navigationStop.coords[0]}&travelmode=${nextLeg ? legGoogleTravelMode(nextLeg) : activeTrail.transportMode === "drive_walk" ? "driving" : "walking"}`}>
               <Navigation size={15}/>
               <span>
                 {nextStop ? t("导航下一站", "次へ案内", "Navigate next") : t("导航终点", "終点へ", "Navigate here")}
@@ -5583,6 +5708,20 @@ export function AnimeAtlas() {
                 {placeDetail(currentPlace, locale)}
               </p>
 
+              {/* P1: Anime Scene ↔ Real Photo Comparison */}
+              <SceneCompareCard
+                key={`drawer-sc-${currentPlace.id}`}
+                placeId={currentPlace.id}
+                locale={locale}
+              />
+
+              {/* P2: Progressive Pilgrimage Field Info (collapsed by default) */}
+              <PilgrimageIntelPanel
+                key={`drawer-intel-${currentPlace.id}`}
+                placeId={currentPlace.id}
+                locale={locale}
+              />
+
               {placeSceneNote(currentPlace, locale) && (
                 <section className={s.placeResearchCard}>
                   <div className={s.placeCardTitle}>
@@ -5673,26 +5812,39 @@ export function AnimeAtlas() {
                 <>
                   <h3>{t("所属巡礼路线", "収録巡礼ルート", "FEATURED ROUTES")}</h3>
                   <div className={s.placeRouteList}>
-                    {currentPlaceRoutes.map(({ route, stopIndex }) => (
+                    {currentPlaceRoutes.map(({ route, stopIndex, optionalId }) => (
                       <button
                         key={route.id}
                         type="button"
                         className={s.placeRouteBtn}
                         onClick={() => {
                           const trail = trailById.get(route.id);
-                          if (trail) openGuide({ trail, stop: stopIndex });
-                          else startRoute(route.id);
+                          if (trail) {
+                            openGuide({
+                              trail,
+                              stop: stopIndex,
+                              optionalStops: optionalId ? [optionalId] : [],
+                            });
+                          } else {
+                            startRoute(route.id);
+                          }
                         }}
                       >
-                        <Footprints size={14} aria-hidden="true" />
+                        {trailById.get(route.id)?.transportMode === "drive_walk" ? (
+                          <Car size={14} aria-hidden="true" />
+                        ) : (
+                          <Footprints size={14} aria-hidden="true" />
+                        )}
                         <span className={s.placeRouteText}>
                           <strong>{route[locale]}</strong>
                           <small>
-                            {t(
-                              `第 ${stopIndex + 1} / ${route.stops.length} 站`,
-                              `第${stopIndex + 1} / ${route.stops.length}地点`,
-                              `Stop ${stopIndex + 1} of ${route.stops.length}`,
-                            )}{" "}
+                            {optionalId
+                              ? t("可选扩展站", "任意追加地点", "Optional stop")
+                              : t(
+                                  `第 ${stopIndex + 1} / ${route.stops.length} 站`,
+                                  `第${stopIndex + 1} / ${route.stops.length}地点`,
+                                  `Stop ${stopIndex + 1} of ${route.stops.length}`,
+                                )}{" "}
                             · {formatRouteDistance(route, locale)}
                           </small>
                         </span>

@@ -145,52 +145,104 @@ describe("Optimization #1: URL Deep Linking & Share State", () => {
   });
 });
 
-describe("City walk planning and navigation", () => {
-  it("opens Discover, changes work and budget, and starts at a selected stop", async () => {
+describe("City walk planning and navigation (P0 / P1 / P2)", () => {
+  it("opens Discover, switches works/plans, toggles optional Daikichiyama climb, previews scene match, and starts on map", async () => {
     render(<AnimeAtlas />);
     const nav = screen.getByRole("navigation", { name: "主导航" });
     fireEvent.click(within(nav).getByText("发现"));
     fireEvent.click(within(nav).getByRole("button", { name: /按作品安排行程/ }));
-    const preview = within(screen.getByRole("dialog", { name: "跟着作品去散步" }));
-    expect(preview.getByText("四谷的黄昏")).toBeInTheDocument();
-    expect(preview.getByText("机动 32 分")).toBeInTheDocument();
-    fireEvent.click(preview.getByRole("button", { name: "飞驒古川" }));
-    expect(preview.getByText("古川的铁道与书架")).toBeInTheDocument();
+    const preview = within(screen.getByRole("dialog", { name: "跟着作品去巡礼" }));
+
+    // Default Rascal Does Not Dream plan: Fujisawa short + Enoshima independent half-day
+    expect(preview.getByText("七里滨启程 · 藤泽日常短线")).toBeInTheDocument();
+    expect(preview.getByText("公共交通＋步行")).toBeInTheDocument();
+    fireEvent.click(preview.getByRole("button", { name: /江之岛半日/ }));
+    expect(preview.getByText("七里滨到江之岛 · 独立半日深游")).toBeInTheDocument();
+
+    // Switch to Sound! Euphonium: flat riverside short, Keihan line, and suburban drive
     fireEvent.change(preview.getByRole("combobox"), { target: { value: "euphonium" } });
-    fireEvent.click(preview.getByRole("button", { name: "3 小时" }));
+    expect(preview.getByText("宇治川沿岸轻松巡礼（大吉山可选）")).toBeInTheDocument();
+    expect(preview.getByRole("button", { name: /京阪沿线/ })).toBeInTheDocument();
+    expect(preview.getByRole("button", { name: /市郊自驾/ })).toBeInTheDocument();
+
+    // Toggle optional Daikichiyama Observatory climb on and watch stops grow from 4 to 5
+    const optCheckbox = preview.getByRole("checkbox");
+    expect(optCheckbox).not.toBeChecked();
+    fireEvent.click(optCheckbox);
+    expect(optCheckbox).toBeChecked();
+    expect(preview.getByText(/5 站/)).toBeInTheDocument();
+
+    // Flip preview card to P1 Scene Match mode
+    fireEvent.click(preview.getByRole("button", { name: "场景对照" }));
+    expect(preview.getByText(/京阪宇治站前圆弧天窗/)).toBeInTheDocument();
+
+    // Switch to Keihan Uji Line plan, select Kumiko's bench, and start from there
+    fireEvent.click(preview.getByRole("button", { name: /京阪沿线/ }));
+    expect(preview.getByText(/京阪黄檗站 · 中路面包店/)).toBeInTheDocument();
     fireEvent.click(preview.getByRole("button", { name: /久美子长椅/ }));
     fireEvent.click(preview.getByRole("button", { name: "从此站开始" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "久美子长椅" })).toBeVisible();
-    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute("href",
-      expect.stringMatching(/destination=34\.890208,135\.80941&travelmode=walking/));
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/destination=34\.890208,135\.80941&travelmode=walking/),
+    );
     fireEvent.click(screen.getByRole("button", { name: "下一站" }));
     expect(await screen.findByRole("heading", { name: "朝雾桥" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "导航终点" })).toBeVisible();
+    // Next stop after Asagiri Bridge on the Keihan line is Obaku (Nakaji Bakery) via rail
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("travelmode=transit"),
+    );
     await waitFor(() => expect(window.location.search).toContain("place=asagiri"));
-    expect(window.location.search).toContain("route=uji-180");
+    expect(window.location.search).toContain("route=uji-keihan-line-halfday");
   });
 
-  it("loads a saved stop, switches from rail to walking and preserves an existing trip", async () => {
+  it("supports legacy ?route=kamakura-180 links, switches from rail to walking, and preserves existing trip", async () => {
     setTripStops(["keihan-uji", "shichirigahama-coast"], "既有行程");
     window.history.replaceState(null, "", "/anime?route=kamakura-180&place=shichirigahama-coast");
     render(<AnimeAtlas />);
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByRole("heading", { name: "七里滨海岸" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute("href",
-      expect.stringContaining("travelmode=transit"));
+    expect(screen.getByRole("heading", { name: "七里滨海岸与七里滨站" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("travelmode=transit"),
+    );
     expect(readPassportSnapshot().trip).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "下一站" }));
-    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute("href",
-      expect.stringContaining("travelmode=walking"));
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("travelmode=walking"),
+    );
     fireEvent.click(screen.getByRole("button", { name: "追加到我的行程" }));
     expect(readPassportSnapshot().trip).toEqual([
-      "keihan-uji", "shichirigahama-coast", "kamakura-kokomae-crossing",
-      "enoden-enoshima-station", "enoshima-benten-bridge",
+      "keihan-uji",
+      "shichirigahama-coast",
+      "enoden-enoshima-station",
+      "enoshima-benten-bridge",
+      "enoshima-benzaiten-nakamise",
     ]);
     expect(readPassportSnapshot().tripName).toBe("既有行程");
+  });
+
+  it("supports suburban drive+walk navigation with driving travelmode and progressive P2 field intel", async () => {
+    window.history.replaceState(null, "", "/anime?route=uji-suburbs-drive&place=uji-taiyogaoka");
+    render(<AnimeAtlas />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("heading", { name: /太阳之丘/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /导航下一站/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("travelmode=driving"),
+    );
+    // Progressive P2 panel renders collapsed by default and opens on click
+    const intelToggle = screen.getByText("巡礼实用情报");
+    expect(intelToggle).toBeInTheDocument();
+    fireEvent.click(intelToggle);
+    expect(screen.getByText(/水上乐园（Family Pool）仅夏季营业/)).toBeInTheDocument();
   });
 
   it("opens a work-specific plan from a dossier and keeps it open after closing the preview", async () => {
@@ -204,7 +256,7 @@ describe("City walk planning and navigation", () => {
     const dossier = screen.getByRole("dialog");
     const plan = within(dossier).getByRole("button", { name: /查看本作巡礼路线/ });
     fireEvent.click(plan);
-    const dialog = screen.getByRole("dialog", { name: "跟着作品去散步" });
+    const dialog = screen.getByRole("dialog", { name: "跟着作品去巡礼" });
     expect(within(dialog).getByRole("combobox")).toHaveValue("yourname");
     fireEvent.click(within(dialog).getByRole("button", { name: "关闭路线预览" }));
     expect(dossier).toHaveAttribute("open");

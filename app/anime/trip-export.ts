@@ -324,7 +324,7 @@ export function buildTripKml(
  */
 export function buildGoogleMapsTripUrl(
   stops: AnimePlace[],
-  travelMode?: "walking" | "transit",
+  travelMode?: "walking" | "transit" | "driving",
 ): { url: string; truncated: boolean } {
   if (stops.length === 0) {
     return { url: "https://www.google.com/maps", truncated: false };
