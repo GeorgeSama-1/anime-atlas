@@ -17,15 +17,14 @@ type Props = {
 };
 
 export function WorkPoster({ work, locale, year, size, onClick }: Props) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const derivedBgmSrc = work.bgmId
     ? `https://api.bgm.tv/v0/subjects/${work.bgmId}/image?type=${size === "hero" ? "large" : "common"}`
     : undefined;
-  const src =
-    size === "hero"
-      ? work.posterLarge ?? work.poster ?? derivedBgmSrc
-      : work.poster ?? work.posterLarge ?? derivedBgmSrc;
-  const showImage = Boolean(src && failedSrc !== src);
+  const sources = size === "hero"
+    ? [work.posterLarge, work.poster, derivedBgmSrc]
+    : [work.poster, work.posterLarge, derivedBgmSrc];
+  const src = sources.find(url => url && !failed.includes(url));
   const displayYear = year ?? Number((work.premiere ?? "1963").slice(0, 4)) ?? 1963;
   const era = getAnimeEra(Number.isFinite(displayYear) ? displayYear : 1963);
   const title = work[locale];
@@ -39,7 +38,7 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
           ? s.posterGalleryItem
           : s.posterThumb;
 
-  const inner = showImage ? (
+  const inner = src ? (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -49,7 +48,7 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
         referrerPolicy="no-referrer"
         loading={size === "hero" || size === "lead" ? "eager" : "lazy"}
         decoding="async"
-        onError={() => setFailedSrc(src ?? null)}
+        onError={() => setFailed(prev => [...prev, src])}
       />
       {size === "hero" && onClick && (
         <span className={s.posterZoomPill} aria-hidden="true">
@@ -60,7 +59,7 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
   ) : (
     <span
       className={s.posterPlate}
-      style={{ borderColor: era.bandColor }}
+      style={{ borderColor: era.bandColor, color: era.bandColor }}
       aria-label={title}
     >
       <span className={s.posterPlateSeal} style={{ background: era.bandColor }}>

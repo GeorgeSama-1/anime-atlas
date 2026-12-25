@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "动漫志 · Anime Atlas",
     description:
-      "Explore 100+ years of Japanese anime & manga history, multi-platform ratings, 546 real-world locations, 30 themed routes and 8 city walks across Japan.",
+      "Explore 100+ years of Japanese anime & manga history, multi-platform ratings, 549 real-world locations, 30 themed routes and 10 title-based itineraries across Japan.",
     type: "website",
   },
 };

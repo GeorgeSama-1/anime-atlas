@@ -433,6 +433,7 @@ export function computeCrossPlatformMetrics(work: ChronicleWork): CrossPlatformM
 }
 
 export type CatalogSortMode =
+  | "popular"
   | "year"
   | "score"
   | "consensus"
@@ -517,6 +518,13 @@ export function filterAndSortCatalogWorks(
       return b.rank - a.rank || (earliestYear.get(a.w.id) ?? 0) - (earliestYear.get(b.w.id) ?? 0);
     });
     return scored.map((x) => x.w);
+  }
+
+  if (filters.sort === "year") {
+    return list.sort((a, b) => (earliestYear.get(a.id) ?? Infinity) - (earliestYear.get(b.id) ?? Infinity));
+  }
+  if (filters.sort === "popular") {
+    return list.sort((a, b) => (b.bgmVotes ?? 0) - (a.bgmVotes ?? 0));
   }
 
   if (filters.sort === "score") {

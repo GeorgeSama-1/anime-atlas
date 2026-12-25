@@ -171,11 +171,11 @@ export function CatalogInsightsPanel({
       filters.sourceMat ||
       filters.decade !== null ||
       filters.preset !== "all" ||
-      filters.sort !== "year",
+      filters.sort !== "popular",
   );
 
   const presets: { id: CatalogPreset; label: string; autoSort?: CatalogSortMode }[] = [
-    { id: "all", label: t("全部作品", "すべて", "All"), autoSort: "year" },
+    { id: "all", label: t("全部作品", "すべて", "All"), autoSort: "popular" },
     {
       id: "consensus",
       label: t("多平台共识榜", "複数サイト高評価", "Multi-Platform Consensus"),
@@ -203,7 +203,7 @@ export function CatalogInsightsPanel({
 
   return (
     <>
-      {/* Cross-Platform & Personal Ranking Presets */}
+      <h3 className={styles.filterLabel}>{t("榜单与片单", "ランキングとリスト", "Rankings & lists")}</h3>
       <div
         className={styles.presetRow}
         role="group"
@@ -231,7 +231,7 @@ export function CatalogInsightsPanel({
         ))}
       </div>
 
-      {/* Multi-Dimensional Selects: Genre / Season / Source / Sort */}
+      <h3 className={styles.filterLabel}>{t("作品分类与排序", "作品分類と並べ替え", "Categories & sorting")}</h3>
       <div className={styles.filterSelectRow}>
         <select
           className={styles.filterSelect}
@@ -283,6 +283,7 @@ export function CatalogInsightsPanel({
           value={filters.sort}
           onChange={(e) => onChangeFilters({ sort: e.target.value as CatalogSortMode })}
         >
+          <option value="popular">{t("按番组评价人数", "評価数順", "Bangumi votes")}</option>
           <option value="year">{t("按年份", "年代順", "By Year")}</option>
           <option value="score">{t("按番组评分", "BGM評価順", "Bangumi ★")}</option>
           <option value="consensus">{t("多平台共识", "総合評価順", "Consensus")}</option>
@@ -291,7 +292,7 @@ export function CatalogInsightsPanel({
         </select>
       </div>
 
-      {/* Collapsible Interactive Century Production & Genre Trend Chart */}
+      <h3 className={styles.filterLabel}>{t("上映年代", "公開年代", "Release decade")}</h3>
       <details
         className={styles.trendBox}
         open={trendOpen}
@@ -308,9 +309,9 @@ export function CatalogInsightsPanel({
                     `Century Trend · ${GENRE_LABELS[filters.genre]?.en ?? filters.genre} (click bar)`,
                   )
                 : t(
-                    "百年产量与题材趋势（1917—2026，点击年代柱筛选）",
-                    "百年作品数・ジャンル推移（1917—2026・クリックで絞込）",
-                    "Century Output & Genre Trend (1917–2026, click to filter)",
+                    "百年趋势 · 1917—2026",
+                    "百年推移 · 1917—2026",
+                    "Century trend · 1917–2026",
                   )}
             </span>
           </span>

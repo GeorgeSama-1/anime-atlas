@@ -83,6 +83,30 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     expect(getAnimeEra(2016).fxTheme).toBe("sakura");
   });
 
+  it("prioritizes titles and city locations, then keeps the library when closing a title", () => {
+    render(<AnimeAtlas />);
+    const search = screen.getByRole("searchbox", { name: "搜索动漫志" });
+    fireEvent.change(search, { target: { value: "你的名字" } });
+    const first = () => screen.getByRole("region", { name: "搜索结果" }).querySelector("button")!;
+    expect(first()).toHaveTextContent("你的名字。");
+    expect(first()).toHaveTextContent("2016-08-26");
+    fireEvent.change(search, { target: { value: "宇治" } });
+    expect(first()).toHaveTextContent("宇治");
+    expect(first()).toHaveTextContent("京都");
+    fireEvent.click(screen.getByRole("button", { name: "作品馆" }));
+    const filter = screen.getByRole("searchbox", { name: "筛选作品目录" });
+    fireEvent.change(filter, { target: { value: "葬送的芙莉莲" } });
+    expect(screen.getByRole("button", { name: "葬送的芙莉莲 · 2023" })).toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "你的名字" } });
+    fireEvent.click(screen.getByRole("button", { name: "你的名字。 · 2016" }));
+    expect(screen.getByRole("dialog", { name: "你的名字。" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "关闭档案" }));
+    expect(filter).toHaveValue("你的名字");
+    expect(screen.getByRole("button", { name: "作品馆" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "编年史" }));
+    expect(screen.getByRole("button", { name: "播放年表" })).toBeInTheDocument();
+  });
+
   it("renders segmented mode switch, FX toggle, and expands search to studios/locations like 京都", () => {
     render(<AnimeAtlas />);
 

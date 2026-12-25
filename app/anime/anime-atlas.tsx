@@ -83,7 +83,6 @@ import {
 } from "./place-data";
 import {
   ANIME_ERAS,
-  DECADE_COLORS,
   FORMAT_LABELS,
   GENRE_LABELS,
   QUICK_SEARCH_CHIPS,
@@ -154,11 +153,8 @@ import {
   type CatalogSortMode,
 } from "./chronicle-insights";
 import { PassportModal, type PassportTab } from "./passport-modal";
-import {
-  CatalogCrossBadges,
-  CatalogInsightsPanel,
-  OnThisDayBanner,
-} from "./catalog-insights";
+import { OnThisDayBanner } from "./catalog-insights";
+import { WorksGallery } from "./works-gallery";
 import { CityGuide, type GuideSelection } from "./city-guide";
 import {
   cityTrails,
@@ -181,8 +177,8 @@ import enh from "./pilgrimage-enhancements.module.css";
 import px from "./passport-extras.module.css";
 import s from "./atlas.module.css";
 
-type Mode = "history" | "pilgrimage";
-type RecordView = { kind: "work" | "place" | "catalog"; id: string };
+type Mode = "history" | "pilgrimage" | "catalog";
+type RecordView = { kind: "work" | "place"; id: string };
 const CUSTOM_TRIP_ROUTE_ID = "__custom_trip__";
 
 const baseTimeline = [...baseEvents].sort(
@@ -196,6 +192,7 @@ const placeById = new Map(places.map((place) => [place.id, place]));
 const routesById = new Map(
   [...pilgrimageRoutes, ...cityTrails].map(route => [route.id, route]),
 );
+const noSubscription = () => () => {};
 const firstEvent =
   baseTimeline.find((event) => event.work === "atom" && event.year === 1963) ??
   baseTimeline[0];
@@ -545,7 +542,7 @@ export function AnimeAtlas() {
   const [catalogSourceMat, setCatalogSourceMat] = useState("");
   const [catalogDecade, setCatalogDecade] = useState<number | null>(null);
   const [catalogPreset, setCatalogPreset] = useState<CatalogPreset>("all");
-  const [catalogSort, setCatalogSort] = useState<CatalogSortMode>("year");
+  const [catalogSort, setCatalogSort] = useState<CatalogSortMode>("popular");
   const [catalogLimit, setCatalogLimit] = useState(80);
   const [listExtra, setListExtra] = useState(0);
   const [record, setRecord] = useState<RecordView | null>(null);
@@ -588,6 +585,7 @@ export function AnimeAtlas() {
   const lightboxDialog = useRef<HTMLDialogElement>(null);
   const photoLightboxDialog = useRef<HTMLDialogElement>(null);
   const searchBox = useRef<HTMLDivElement>(null);
+  const gallerySearch = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const layersMenu = useRef<HTMLDetailsElement>(null);
   const indexList = useRef<HTMLDivElement>(null);
@@ -769,6 +767,7 @@ export function AnimeAtlas() {
     displayedIndexEvents.findIndex((event) => event.id === active.id),
   );
   const isHistory = mode === "history";
+  const isCatalog = mode === "catalog";
   const pilgrimagePool = useMemo(
     () =>
       places.filter((place) => {
@@ -1005,7 +1004,7 @@ export function AnimeAtlas() {
     return recent;
   }, [isHistory, showArcs, displayYear, activeId, mappedTimeline]);
 
-  // Universal Search: Stories + Master Creators + 2,310 Works + 63 Places
+  // One search across the archive and the pilgrimage map.
   const q = normalize(query);
   const foundTrails = useMemo(() => {
     if (q.length < 2) return [];
@@ -1063,13 +1062,18 @@ export function AnimeAtlas() {
         (b.work.score ?? 0) - (a.work.score ?? 0),
     );
     return {
-      foundWorks: scored.slice(0, 24).map((x) => x.work),
+      foundWorks: scored.slice(0, 5).map((x) => x.work),
       foundWorksTotal: scored.length,
     };
   }, [q, works, timeline, workById]);
 
   const foundPlaces = useMemo(() => {
     if (!q) return [];
+    const rank = (p: AnimePlace) => {
+      if ([p.zh, p.ja, p.en].some(name => name && normalize(name) === q)) return 3;
+      if ([p.cityZh, p.cityJa, p.cityEn].some(name => name && normalize(name) === q)) return 2;
+      return lookupText([p.zh, p.ja, p.en, p.cityZh, p.cityJa, p.cityEn], q) ? 1 : 0;
+    };
     return places
       .filter((place) =>
         lookupText(
@@ -1098,12 +1102,20 @@ export function AnimeAtlas() {
           q,
         ),
       )
+      .sort((a, b) => rank(b) - rank(a))
       .slice(0, 14);
   }, [q]);
 
+  const firstPlace = foundPlaces[0];
+  const placeFirst = !!firstPlace && [
+    firstPlace.zh, firstPlace.ja, firstPlace.en, firstPlace.cityZh, firstPlace.cityJa, firstPlace.cityEn,
+  ].some(name => name && normalize(name) === q);
+
+  // A pre-rendered archive cannot know the visitor's calendar day.
+  const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
   const onThisDay = useMemo(
-    () => getOnThisDayWorks(works, timeline, new Date(), 8),
-    [works, timeline],
+    () => hydrated && isHistory ? getOnThisDayWorks(works, timeline, new Date(), 8) : null,
+    [works, timeline, hydrated, isHistory],
   );
 
   const catalogFilterState = useMemo<CatalogFilterState>(
@@ -1147,22 +1159,32 @@ export function AnimeAtlas() {
     setCatalogSourceMat("");
     setCatalogDecade(null);
     setCatalogPreset("all");
-    setCatalogSort("year");
+    setCatalogSort("popular");
     setCatalogLimit(80);
   }, []);
 
-  const catalogItems = useMemo(
-    () =>
-      filterAndSortCatalogWorks(
-        works,
-        earliestYear,
-        catalogFilterState,
-        passport.works,
-        scoreWorkSearchMatch,
-        normalize,
-      ),
-    [works, earliestYear, catalogFilterState, passport.works],
-  );
+  // A franchise's first timeline event may predate the anime adaptation.
+  const catalogYears = useMemo(() => {
+    if (!isCatalog) return earliestYear;
+    const years = new Map(earliestYear);
+    for (const work of works) {
+      const premiere = Number(work.premiere?.slice(0, 4));
+      if (premiere) years.set(work.id, premiere);
+    }
+    return years;
+  }, [isCatalog, works, earliestYear]);
+
+  const catalogItems = useMemo(() => {
+    if (!isCatalog) return [];
+    return filterAndSortCatalogWorks(
+      works,
+      catalogYears,
+      catalogFilterState,
+      passport.works,
+      scoreWorkSearchMatch,
+      normalize,
+    );
+  }, [isCatalog, works, catalogYears, catalogFilterState, passport.works]);
 
   const currentWork = record?.kind === "work" ? workById.get(record.id) : undefined;
   const currentPlace = record?.kind === "place" ? placeById.get(record.id) : undefined;
@@ -1520,6 +1542,7 @@ export function AnimeAtlas() {
     setStoryId(null);
     setQuizActive(false);
     setPanelHidden(false);
+    setSearchOpen(false);
     setStudioFilter((cur) => (cur === studio ? "" : studio));
     setDecade(null);
     setCrop(null);
@@ -1559,8 +1582,11 @@ export function AnimeAtlas() {
       setStoryId(null);
       setQuizActive(false);
       setPanelHidden(false);
-      setSheet(next === "pilgrimage" ? "half" : "peek");
-      if (next === mode && !walking) return;
+      setSheet("peek");
+      if (next === mode && !walking) {
+        setSearchOpen(false);
+        return;
+      }
       setMode(next);
       setPlaceId(null);
       setWalking(false);
@@ -1794,11 +1820,9 @@ export function AnimeAtlas() {
     if (passportOpen) {
       return { passport: passportTab };
     }
-    if (record?.kind === "catalog") {
-      return { catalog: true };
-    }
+    if (isCatalog && !record) return { catalog: true };
     if (record?.kind === "work") {
-      return { work: record.id, ...(isHistory ? {} : { mode: "pilgrimage" }) };
+      return { work: record.id, ...(mode === "pilgrimage" ? { mode: "pilgrimage" } : {}) };
     }
     if (record?.kind === "place") {
       return { mode: "pilgrimage", place: record.id };
@@ -1839,6 +1863,8 @@ export function AnimeAtlas() {
   }, [
     passportOpen,
     passportTab,
+    mode,
+    isCatalog,
     record,
     isHistory,
     storyId,
@@ -1899,7 +1925,7 @@ export function AnimeAtlas() {
         return;
       }
       if (parsed.catalog) {
-        setRecord({ kind: "catalog", id: "all" });
+        setMode("catalog");
         return;
       }
       if (parsed.story && STORY_CHRONICLES.some((st) => st.id === parsed.story)) {
@@ -2203,6 +2229,14 @@ export function AnimeAtlas() {
           target.tagName === "SELECT" ||
           target.isContentEditable);
 
+      if (isCatalog) {
+        if (document.querySelector("dialog[open]")) return;
+        if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !isEditable)) {
+          e.preventDefault();
+          gallerySearch.current?.focus();
+        }
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         searchInput.current?.focus();
@@ -2268,6 +2302,7 @@ export function AnimeAtlas() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     record,
+    isCatalog,
     passportOpen,
     guide,
     photoLightbox,
@@ -2362,19 +2397,12 @@ export function AnimeAtlas() {
     else if (activeWalkStop) showRecord({ kind: "place", id: activeWalkStop.id });
   };
 
-  const activeRuntime = formatRuntimeSpec(activeWork, locale);
   const activeFormatText = activeWork.format
     ? FORMAT_LABELS[activeWork.format]?.[locale] ?? activeWork.format
     : "";
   const activeSeasonText = activeWork.season
     ? SEASON_LABELS[activeWork.season]?.[locale] ?? ""
     : "";
-  const activeBroadcastSpan = formatBroadcastSpan(
-    activeWork.premiere,
-    activeWork.endDate,
-    activeWork.status,
-    locale,
-  );
   const currentQuizItem = ANIME_QUIZ_DECK[quizRound];
   const currentWorkTrail = currentWork && trailForWork(currentWork.id);
   const openGuide = (selection?: GuideSelection) => {
@@ -2388,6 +2416,102 @@ export function AnimeAtlas() {
     });
   };
 
+  const workResults = foundWorks.length > 0 && (
+    <>
+      <div className={s.resultGroupTitle}>
+        {t("作品", "作品", "TITLES")} (
+        {foundWorksTotal > foundWorks.length
+          ? `${foundWorks.length} / ${foundWorksTotal}`
+          : foundWorks.length}
+        )
+      </div>
+      {foundWorks.map((work) => (
+        <button
+          type="button"
+          key={work.id}
+          className={s.resultRow}
+          onClick={() => showRecord({ kind: "work", id: work.id })}
+        >
+          <WorkPoster
+            work={work}
+            locale={locale}
+            year={earliestYear.get(work.id)}
+            size="thumb"
+          />
+          <span>
+            {work[locale]}
+            <small>
+              {[
+                work.premiere ?? earliestYear.get(work.id),
+                localizeStudio(work.studio, locale),
+                localizePeople(work.director, locale),
+                work.dbScore
+                  ? `${t("豆瓣", "Douban", "Douban")} ${work.dbScore.toFixed(1)}`
+                  : work.score
+                    ? `★${work.score.toFixed(1)}`
+                    : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </span>
+        </button>
+      ))}
+      {foundWorksTotal > foundWorks.length && (
+        <button
+          type="button"
+          className={s.resultRow}
+          onClick={() => {
+            resetCatalogFilters();
+            setCatalogQuery(query.trim());
+            setCatalogFormat("");
+            setCatalogLimit(80);
+            setSearchOpen(false);
+            changeMode("catalog");
+          }}
+        >
+          <BookOpen size={15} />
+          <span>
+            {t(
+              `在完整目录中查看全部 ${foundWorksTotal} 部匹配作品 →`,
+              `全 ${foundWorksTotal} 件の該当作品をカタログで見る →`,
+              `View all ${foundWorksTotal} matching titles in Catalog →`,
+            )}
+          </span>
+        </button>
+      )}
+    </>
+  );
+  const placeResults = foundPlaces.length > 0 && (
+    <>
+      <div className={s.resultGroupTitle}>
+        {t("地点", "スポット", "PLACES")} ({foundPlaces.length})
+      </div>
+      {foundPlaces.map((place) => (
+        <button
+          type="button"
+          key={place.id}
+          className={s.resultRow}
+          onClick={() => {
+            changeMode("pilgrimage");
+            setPlaceKindFilter("all");
+            setRegionFilter("");
+            setCity("");
+            setWorkFilter("");
+            setWalking(false);
+            openPlace(place);
+          }}
+        >
+          <MapPin size={15} />
+          <span>
+            {place[locale]}
+            <small>{placeRegion(place, locale)}</small>
+          </span>
+        </button>
+      ))}
+    </>
+  );
+
   const anyOverlayOpen = Boolean(creatorId || storyId || quizActive);
 
   return (
@@ -2400,7 +2524,7 @@ export function AnimeAtlas() {
           <span className={s.brandSeal} aria-hidden="true">
             {activeStory
               ? getStorySeal(activeStory, locale)
-              : isHistory
+              : isCatalog ? t("藏", "蔵", "A") : isHistory
                 ? getEraSeal(activeEra, locale)
                 : t("巡", "巡", "MAP")}
           </span>
@@ -2408,7 +2532,7 @@ export function AnimeAtlas() {
             {t("动漫志", "アニメ誌", "Anime Atlas")}
           </h1>
           <span className={s.subtitle}>
-            {isHistory
+            {isHistory || isCatalog
               ? `1917→2026 · ${works.length} ${t("部", "作品", "titles")}`
               : `${places.length} ${t("处地标", "聖地", "sites")}`}
           </span>
@@ -2416,11 +2540,64 @@ export function AnimeAtlas() {
 
         <div className={s.tools}>
           <nav className={s.modeSwitch} aria-label={t("主导航", "ナビゲーション", "Main navigation")}>
+            <button
+              type="button"
+              className={s.modeBtn}
+              aria-pressed={isHistory && !anyOverlayOpen && !passportOpen}
+              onClick={() => changeMode("history")}
+            >
+              <BookOpen size={15} />
+              <span>{t("编年史", "年表", "Chronicle")}</span>
+            </button>
+            <button
+              type="button"
+              className={s.modeBtn}
+              aria-pressed={isCatalog && !passportOpen}
+              onClick={() => changeMode("catalog")}
+            >
+              <Film size={15} />
+              <span>{t("作品馆", "作品館", "Library")}</span>
+            </button>
+            <button
+              type="button"
+              className={s.modeBtn}
+              aria-pressed={mode === "pilgrimage" && !anyOverlayOpen && !passportOpen}
+              aria-label={t("地图 · 圣地巡礼", "地図 · 聖地巡礼", "Map · Pilgrimage")}
+              onClick={() => changeMode("pilgrimage")}
+            >
+              <MapPin size={15} />
+              <span>{t("圣地巡礼", "聖地巡礼", "Pilgrimage")}</span>
+            </button>
+            <button
+              type="button"
+              className={s.modeBtn}
+              aria-pressed={passportOpen}
+              aria-label={t("我的 · 巡礼护照与行程", "マイ · 巡礼手帳・マイ行程", "Me · Pilgrimage Passport & Trip")}
+              title={t(
+                "巡礼护照（47 都道府县制霸、观影印章、自定义行程与 GPX/KML 导出）",
+                "聖地巡礼手帳（47都道府県制覇・視聴記録・マイ行程GPX/KML出力）",
+                "Passport (47 prefectures, watch archive, custom trip & GPX/KML)",
+              )}
+              onClick={() => {
+                setPlaying(false);
+                setPassportTab(!isHistory && passport.trip.length > 0 ? "trip" : "places");
+                setPassportOpen(true);
+              }}
+            >
+              <Award size={13} />
+              <span>{t("我的", "マイ", "Me")}</span>
+              {(prefSummary.visitedPrefectures > 0 || passport.trip.length > 0) && (
+                <em className={s.countBadge}>
+                  {prefSummary.visitedPrefectures > 0
+                    ? `${prefSummary.visitedPrefectures}/47`
+                    : passport.trip.length}
+                </em>
+              )}
+            </button>
             <details ref={discoverMenu} className={s.discover} data-active={anyOverlayOpen}>
-              <summary className={s.modeBtn}>
+              <summary className={s.modeBtn} title={t("发现", "見つける", "Discover")}>
                 <Compass size={15} />
                 <span>{t("发现", "見つける", "Discover")}</span>
-                <ChevronDown size={12} />
               </summary>
               <div className={s.discoverMenu}>
                 <button type="button" className={s.planCta} onClick={() => {
@@ -2503,71 +2680,10 @@ export function AnimeAtlas() {
                   <span>{t("舆图小试", "地図クイズ", "Quiz")}</span>
                 </button>
 
-                <button
-                  type="button"
-                  className={s.toolBtn}
-                  aria-label={t("作品目录", "作品目録", "Title catalogue")}
-                  onClick={() => {
-                    if (discoverMenu.current) discoverMenu.current.open = false;
-                    setCatalogQuery("");
-                    setCatalogFormat("");
-                    resetCatalogFilters();
-                    setCatalogLimit(80);
-                    showRecord({ kind: "catalog", id: "all" });
-                  }}
-                >
-                  <BookOpen size={13} />
-                  <span>{t("目录", "目録", "Catalog")}</span>
-                  <em className={s.countBadge}>{works.length}</em>
-                </button>
               </div>
             </details>
-            <button
-              type="button"
-              className={s.modeBtn}
-              aria-pressed={!isHistory && !anyOverlayOpen}
-              aria-label={t("地图 · 圣地巡礼", "地図 · 聖地巡礼", "Map · Pilgrimage")}
-              onClick={() => changeMode("pilgrimage")}
-            >
-              <MapPin size={15} />
-              <span>{t("地图", "地図", "Map")}</span>
-            </button>
-            <button
-              type="button"
-              className={s.modeBtn}
-              aria-pressed={isHistory && !anyOverlayOpen}
-              onClick={() => changeMode("history")}
-            >
-              <BookOpen size={15} />
-              <span>{t("编年史", "年表", "Chronicle")}</span>
-            </button>
-            <button
-              type="button"
-              className={s.modeBtn}
-              aria-pressed={passportOpen}
-              aria-label={t("我的 · 巡礼护照与行程", "マイ · 巡礼手帳・マイ行程", "Me · Pilgrimage Passport & Trip")}
-              title={t(
-                "巡礼护照（47 都道府县制霸、观影印章、自定义行程与 GPX/KML 导出）",
-                "聖地巡礼手帳（47都道府県制覇・視聴記録・マイ行程GPX/KML出力）",
-                "Passport (47 prefectures, watch archive, custom trip & GPX/KML)",
-              )}
-              onClick={() => {
-                setPassportTab(!isHistory && passport.trip.length > 0 ? "trip" : "places");
-                setPassportOpen(true);
-              }}
-            >
-              <Award size={13} />
-              <span>{t("我的", "マイ", "Me")}</span>
-              {(prefSummary.visitedPrefectures > 0 || passport.trip.length > 0) && (
-                <em className={s.countBadge}>
-                  {prefSummary.visitedPrefectures > 0
-                    ? `${prefSummary.visitedPrefectures}/47`
-                    : passport.trip.length}
-                </em>
-              )}
-            </button>
           </nav>
-          <details className={s.layers} ref={layersMenu}>
+          <details hidden={isCatalog} className={s.layers} ref={layersMenu}>
             <summary aria-label={t("图层", "層", "Layers")}>
               <Layers size={13} />
               <span>{t("图层", "層", "Layers")}</span>
@@ -2697,8 +2813,26 @@ export function AnimeAtlas() {
         />
       )}
 
+      {isCatalog ? (
+        <WorksGallery
+          locale={locale}
+          works={works}
+          items={catalogItems}
+          earliestYear={catalogYears}
+          filters={catalogFilterState}
+          workMarks={passport.works}
+          onChangeFilters={updateCatalogFilters}
+          onResetFilters={resetCatalogFilters}
+          limit={catalogLimit}
+          onMore={() => setCatalogLimit(n => n + 80)}
+          onOpen={id => showRecord({ kind: "work", id })}
+          searchRef={gallerySearch}
+        />
+      ) : (
+      <>
       <div
         className={s.spread}
+        data-history={isHistory}
         data-sheet={sheet}
         data-panel-hidden={panelHidden}
         data-mobile-panel={mobilePanel}
@@ -2706,9 +2840,16 @@ export function AnimeAtlas() {
         <button
           type="button"
           className={s.sheetToggle}
+          onTouchStart={e => { sheetStart.current = e.touches[0].clientY; }}
+          onTouchEnd={e => {
+            if (sheetStart.current !== null && sheetStart.current - e.changedTouches[0].clientY > 30) setSheet("half");
+            sheetStart.current = null;
+          }}
+          onTouchCancel={() => { sheetStart.current = null; }}
           onClick={() => setSheet(mobilePanel ? "peek" : "half")}
           aria-expanded={mobilePanel}
         >
+          {isHistory && <WorkPoster size="thumb" work={activeWork} locale={locale} year={active.year} />}
           <strong>
             {isHistory
               ? `${active.year} · ${activeWork[locale]}`
@@ -2719,7 +2860,7 @@ export function AnimeAtlas() {
           <span>
             {mobilePanel
               ? t("收起 ▾", "閉じる ▾", "Close ▾")
-              : t("详情 ▴", "詳細 ▴", "Details ▴")}
+              : !isHistory && !walking ? t("地点与路线 ▴", "地点とルート ▴", "Places & routes ▴") : t("详情 ▴", "詳細 ▴", "Details ▴")}
           </span>
           <small>
             {isHistory
@@ -2754,188 +2895,32 @@ export function AnimeAtlas() {
               {t("收起", "閉じる", "Collapse")}<ChevronDown size={16}/>
             </button>
           </div>
-          {/* Jiangshan-style Era Banner Strip */}
-          {isHistory && (
-            <details className={s.eraStrip}>
-              <summary>
-                <span>
-                  {activeEra[locale]} ·{" "}
-                  <small className={s.eraStripSpan}>
-                    {activeEra.start}—{Math.min(2026, activeEra.end)}
-                  </small>
-                </span>
-                <span className={s.eraStripSpan}>
-                  {t("时代总述 ▾", "時代概説 ▾", "Era ▾")}
-                </span>
-              </summary>
-              <div className={s.eraStripBody}>
-                <div className={s.eraStripHub}>
-                  {t("制作重镇：", "制作拠点：", "Hub: ")}
-                  {t(activeEra.hubZh, activeEra.hubJa, activeEra.hubEn)}
-                </div>
-                <div>{t(activeEra.summaryZh, activeEra.summaryJa, activeEra.summaryEn)}</div>
-                <div style={{ marginTop: 4, color: "var(--red)" }}>
-                  {t(territorySnap.noteZh, territorySnap.noteJa, territorySnap.noteEn)}
-                </div>
-              </div>
-            </details>
-          )}
-
-          {isHistory && (
-            <OnThisDayBanner
-              result={onThisDay}
-              locale={locale}
-              onJumpWork={(work, event) => {
-                if (event) openEvent(event);
-                else showRecord({ kind: "work", id: work.id });
-              }}
-            />
-          )}
-
           <div
             key={isHistory ? active.id : walking ? activeWalkStop?.id ?? "walk" : "pilgrimage"}
             className={s.lead}
           >
             {isHistory ? (
               <>
-                <div className={s.leadTopRow}>
-                  <div className={s.leadTopBody}>
-                    <div className={s.leadMetaRow}>
-                      <span className={s.eraTag}>{imperialYear}</span>
-                      {activeSeasonText && (
-                        <span className={s.formatPill}>
-                          {active.year} {activeSeasonText}
-                        </span>
-                      )}
-                      {activeFormatText && (
-                        <span className={s.formatPill}>{activeFormatText}</span>
-                      )}
-                      {activeWork.score && (
-                        <span
-                          className={s.scorePill}
-                          title={t("番组计划评分", "Bangumi評価", "Bangumi score")}
-                        >
-                          <Star size={10} fill="currentColor" />
-                          {activeWork.score.toFixed(1)}
-                        </span>
-                      )}
-                    </div>
-                    <div className={s.titleLine}>
-                      <h2>{activeWork[locale]}</h2>
-                      <span>{active.year}</span>
-                    </div>
-                    {(() => {
-                      const subTitle =
-                        locale === "ja"
-                          ? activeWork.en &&
-                              activeWork.en !== activeWork.ja &&
-                              !/[\u4e00-\u9fff\u3040-\u30ff]/.test(activeWork.en)
-                            ? activeWork.en
-                            : ""
-                          : activeWork.ja && activeWork.ja !== activeWork[locale]
-                            ? activeWork.ja
-                            : "";
-                      return subTitle ? (
-                        <p className={s.original} lang={locale === "ja" ? "en" : "ja"}>
-                          {subTitle}
-                        </p>
-                      ) : null;
-                    })()}
-                    {(activeWork.dbScore || activeWork.imdbScore || activeWork.score) && (
-                      <div className={s.leadScoreStrip}>
-                        {activeWork.dbScore && (
-                          <span className={s.miniPlatformBadge} data-platform="douban">
-                            {t("豆瓣", "Douban", "Douban")} {activeWork.dbScore.toFixed(1)}
-                          </span>
-                        )}
-                        {activeWork.imdbScore && (
-                          <span className={s.miniPlatformBadge} data-platform="imdb">
-                            IMDb {activeWork.imdbScore.toFixed(1)}
-                          </span>
-                        )}
-                        {activeWork.score && (
-                          <span className={s.miniPlatformBadge} data-platform="bgm">
-                            {t("番组", "Bangumi", "Bangumi")} {activeWork.score.toFixed(1)}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <WorkPoster
-                    work={activeWork}
-                    locale={locale}
-                    year={active.year}
-                    size="lead"
-                    onClick={() => showRecord({ kind: "work", id: active.work })}
-                  />
+                <div className={s.featureArt}>
+                  <WorkPoster work={activeWork} locale={locale} year={active.year}
+                    size="lead" onClick={() => showRecord({ kind: "work", id: active.work })} />
                 </div>
-
-                {/* Archival Precision Fact Sheet with Full Broadcast Time Span */}
-                {(activeBroadcastSpan ||
-                  activeWork.studio ||
-                  activeWork.director ||
-                  activeRuntime) && (
-                  <dl className={s.factGrid}>
-                    {activeBroadcastSpan && (
-                      <div className={s.factItem}>
-                        <dt>{t("放送 / 公映时间", "放送・公開期間", "BROADCAST SPAN")}</dt>
-                        <dd title={activeBroadcastSpan}>{activeBroadcastSpan}</dd>
-                      </div>
-                    )}
-                    {activeRuntime && (
-                      <div className={s.factItem}>
-                        <dt>{t("规格 / 片长", "話数・尺", "LENGTH")}</dt>
-                        <dd>{activeRuntime}</dd>
-                      </div>
-                    )}
-                    {activeWork.studio && (
-                      <div className={s.factItem}>
-                        <dt>{t("制作公司", "制作会社", "STUDIO")}</dt>
-                        <dd>
-                          <button
-                            type="button"
-                            className={s.studioLink}
-                            title={t(
-                              `仅看${localizeStudio(activeWork.studio, locale)}作品`,
-                              `${localizeStudio(activeWork.studio, locale)} の作品を表示`,
-                              `Filter by ${localizeStudio(activeWork.studio, locale)}`,
-                            )}
-                            onClick={() => applyStudioFilter(activeWork.studio!)}
-                          >
-                            {localizeStudio(activeWork.studio, locale)}
-                          </button>
-                        </dd>
-                      </div>
-                    )}
-                    {localizePeople(activeWork.director, locale) && (
-                      <div className={s.factItem}>
-                        <dt>{t("导演 / 监督", "監督", "DIRECTOR")}</dt>
-                        <dd title={localizePeople(activeWork.director, locale)}>
-                          {localizePeople(activeWork.director, locale)}
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-                )}
-
-                {activeWork.genres && activeWork.genres.length > 0 && (
-                  <div className={s.genreRow}>
-                    {activeWork.genres.map((g) => (
-                      <span key={g} className={s.genreChip}>
-                        {GENRE_LABELS[g]?.[locale] ?? g}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
+                <div className={s.captionLine}>
+                  {[active.date ?? active.year, activeSeasonText, activeFormatText].filter(Boolean).join("  /  ")}
+                </div>
+                <h2 className={s.featureTitle}>{activeWork[locale]}</h2>
+                <div className={s.byline}>
+                  {activeWork.studio && (
+                    <button type="button" className={s.studioLink}
+                      onClick={() => applyStudioFilter(activeWork.studio!)}>
+                      {localizeStudio(activeWork.studio, locale)}
+                    </button>
+                  )}
+                  {activeWork.director && <span>{localizePeople(activeWork.director, locale)}</span>}
+                </div>
                 <p className={s.copy}>
-                  {locale === "zh" && activeWork.summaryZh
-                    ? activeWork.summaryZh
-                    : locale === "en" && activeWork.summaryEn
-                      ? activeWork.summaryEn
-                      : pickEventText(active.zh, active.ja, active.en, locale)}
+                  {pickEventText(active.zh, active.ja, active.en, locale)}
                 </p>
-
                 <div className={s.leadActions}>
                   <button
                     type="button"
@@ -3318,14 +3303,9 @@ export function AnimeAtlas() {
               </>
             ) : (
               <>
-                <div className={s.leadMetaRow}>
-                  <span className={s.eraTag}>
-                    {t("圣地与制作志", "聖地・制作史", "Atlas Explorer")} · {places.length}{" "}
-                    {t("处地点", "地点", "places")}
-                  </span>
-                  <span className={s.imperialPill}>
-                    {pilgrimageRoutes.length} {t("条主题路线", "ルート", "routes")}
-                  </span>
+                <div className={s.pilgrimTitle}>
+                  <h2>{t("圣地巡礼", "聖地巡礼", "Pilgrimage")}</h2>
+                  <small>{places.length} {t("处地点", "地点", "places")}</small>
                 </div>
                 <button type="button" className={s.planCta} onClick={() => openGuide()}>
                   <Footprints size={22} />
@@ -3335,6 +3315,10 @@ export function AnimeAtlas() {
                   </span>
                   <ChevronRight size={16} />
                 </button>
+                <details className={s.routeShelf}>
+                  <summary><Route size={15}/>{t("主题路线", "テーマルート", "Themed routes")}
+                    <span>{pilgrimageRoutes.length}</span><ChevronDown size={15}/>
+                  </summary>
                 <div className={s.routeCatTabs} role="group" aria-label={t("路线分类", "ルート分類", "Route categories")}>
                   {(
                     [
@@ -3382,9 +3366,47 @@ export function AnimeAtlas() {
                     </button>
                   ))}
                 </div>
+                </details>
               </>
             )}
           </div>
+
+          {isHistory && (
+            <details className={s.eraStrip}>
+              <summary>
+                <span>
+                  {activeEra[locale]} ·{" "}
+                  <small className={s.eraStripSpan}>
+                    {activeEra.start}—{Math.min(2026, activeEra.end)}
+                  </small>
+                </span>
+                <span className={s.eraStripSpan}>
+                  {t("时代总述 ▾", "時代概説 ▾", "Era ▾")}
+                </span>
+              </summary>
+              <div className={s.eraStripBody}>
+                <div className={s.eraStripHub}>
+                  {t("制作重镇：", "制作拠点：", "Hub: ")}
+                  {t(activeEra.hubZh, activeEra.hubJa, activeEra.hubEn)}
+                </div>
+                <div>{t(activeEra.summaryZh, activeEra.summaryJa, activeEra.summaryEn)}</div>
+                <div style={{ marginTop: 4, color: "var(--red)" }}>
+                  {t(territorySnap.noteZh, territorySnap.noteJa, territorySnap.noteEn)}
+                </div>
+              </div>
+            </details>
+          )}
+
+          {onThisDay && (
+            <OnThisDayBanner
+              result={onThisDay}
+              locale={locale}
+              onJumpWork={(work, event) => {
+                if (event) openEvent(event);
+                else showRecord({ kind: "work", id: work.id });
+              }}
+            />
+          )}
 
           {!isHistory && !walking && (
             <div className={s.placeFilterBar} role="group" aria-label={t("筛选地点类型与开放状态", "地点区分と公開フィルター", "Filter place type and access")}>
@@ -3704,6 +3726,7 @@ export function AnimeAtlas() {
               ref={searchBox}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
+                  e.stopPropagation();
                   setQuery("");
                   setSearchOpen(false);
                   searchInput.current?.blur();
@@ -3745,7 +3768,7 @@ export function AnimeAtlas() {
               )}
 
               {searchOpen && (
-                <div className={s.results}>
+                <div className={s.results} role="region" aria-label={t("搜索结果", "検索結果", "Search results")}>
                   {!q ? (
                     <div className={s.quickSection}>
                       <div className={s.quickHeading}>
@@ -3768,6 +3791,7 @@ export function AnimeAtlas() {
                     </div>
                   ) : (
                     <>
+                      {placeFirst ? placeResults : workResults}
                       {foundTrails.length > 0 && (
                         <>
                           <div className={s.resultGroupTitle}>
@@ -3785,6 +3809,7 @@ export function AnimeAtlas() {
                           ))}
                         </>
                       )}
+                      {placeFirst ? workResults : placeResults}
                       {foundStories.length > 0 && (
                         <>
                           <div className={s.resultGroupTitle}>
@@ -3822,99 +3847,6 @@ export function AnimeAtlas() {
                               <span>
                                 {c[locale]} ({c.span})
                                 <small>{t(c.roleZh, c.roleJa, c.roleEn)}</small>
-                              </span>
-                            </button>
-                          ))}
-                        </>
-                      )}
-                      {foundWorks.length > 0 && (
-                        <>
-                          <div className={s.resultGroupTitle}>
-                            {t("作品", "作品", "TITLES")} (
-                            {foundWorksTotal > foundWorks.length
-                              ? `${foundWorks.length} / ${foundWorksTotal}`
-                              : foundWorks.length}
-                            )
-                          </div>
-                          {foundWorks.map((work) => (
-                            <button
-                              type="button"
-                              key={work.id}
-                              className={s.resultRow}
-                              onClick={() => showRecord({ kind: "work", id: work.id })}
-                            >
-                              <WorkPoster
-                                work={work}
-                                locale={locale}
-                                year={earliestYear.get(work.id)}
-                                size="thumb"
-                              />
-                              <span>
-                                {work[locale]}
-                                <small>
-                                  {[
-                                    work.premiere ?? earliestYear.get(work.id),
-                                    localizeStudio(work.studio, locale),
-                                    localizePeople(work.director, locale),
-                                    work.dbScore
-                                      ? `${t("豆瓣", "Douban", "Douban")} ${work.dbScore.toFixed(1)}`
-                                      : work.score
-                                        ? `★${work.score.toFixed(1)}`
-                                        : undefined,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </small>
-                              </span>
-                            </button>
-                          ))}
-                          {foundWorksTotal > foundWorks.length && (
-                            <button
-                              type="button"
-                              className={s.resultRow}
-                              onClick={() => {
-                                setCatalogQuery(query.trim());
-                                setCatalogFormat("");
-                                setCatalogLimit(80);
-                                setSearchOpen(false);
-                                showRecord({ kind: "catalog", id: "all" });
-                              }}
-                            >
-                              <BookOpen size={15} />
-                              <span>
-                                {t(
-                                  `在完整目录中查看全部 ${foundWorksTotal} 部匹配作品 →`,
-                                  `全 ${foundWorksTotal} 件の該当作品をカタログで見る →`,
-                                  `View all ${foundWorksTotal} matching titles in Catalog →`,
-                                )}
-                              </span>
-                            </button>
-                          )}
-                        </>
-                      )}
-                      {foundPlaces.length > 0 && (
-                        <>
-                          <div className={s.resultGroupTitle}>
-                            {t("地点", "スポット", "PLACES")} ({foundPlaces.length})
-                          </div>
-                          {foundPlaces.map((place) => (
-                            <button
-                              type="button"
-                              key={place.id}
-                              className={s.resultRow}
-                              onClick={() => {
-                                setMode(place.kind === "stage" ? "pilgrimage" : "history");
-                                setRegionFilter("");
-                                setCity("");
-                                setWorkFilter("");
-                                setWalking(false);
-                                openPlace(place);
-                              }}
-                            >
-                              <MapPin size={15} />
-                              <span>
-                                {place[locale]}
-                                <small>{placeRegion(place, locale)}</small>
                               </span>
                             </button>
                           ))}
@@ -4323,7 +4255,7 @@ export function AnimeAtlas() {
             activeYear={displayYear}
             imperialYear={imperialYear}
             isHistory={isHistory}
-            callout={activeTrail ? null : mapCallout}
+            callout={activeTrail || (isHistory && !panelHidden) ? null : mapCallout}
             arcs={constellationArcs}
             creatorJourney={
               activeCreator
@@ -4374,7 +4306,7 @@ export function AnimeAtlas() {
 
           {/* Legend (#map-key) with Phase Progress Dots + Studio Swatches */}
           {!quizActive && (
-            <details open={!activeTrail} className={s.legend}>
+            <details className={s.legend}>
               <summary>
                 <span className={s.legendPhaseHead}>
                   <span>
@@ -4475,7 +4407,7 @@ export function AnimeAtlas() {
             </span>
             <span className={s.foldLabel}>
               {panelHidden
-                ? t("史志", "年表", "Records")
+                ? isHistory ? t("史志", "年表", "Records") : t("地点", "地点", "Places")
                 : t("全图", "全図", "Map")}
             </span>
           </button>
@@ -4558,10 +4490,7 @@ export function AnimeAtlas() {
                         data-active={isActiveDecade}
                         data-narrow={ratio < 0.045}
                         title={`${y}${t("年代", "年代", "s")}`}
-                        style={{
-                          flex: spanYears,
-                          background: DECADE_COLORS[y] ?? "#8d6d53",
-                        }}
+                        style={{ flex: spanYears }}
                       >
                         {y}
                         {t("年代", "年代", "s")}
@@ -4751,6 +4680,9 @@ export function AnimeAtlas() {
         </div>
       ) : null}
 
+      </>
+      )}
+
       {/* Opaque Frosted Glass Detail Drawer (Archive / Dossier / Place Genealogy) */}
       <dialog
         className={s.drawer}
@@ -4776,9 +4708,7 @@ export function AnimeAtlas() {
         <div className={s.drawerInner}>
           <div className={s.drawerBar}>
             <span className={s.drawerKicker}>
-              {record?.kind === "catalog"
-                ? `${t("作品目录", "作品目録", "CATALOGUE")} · ${catalogItems.length} / ${works.length}${bgmArchive ? " · Bangumi" : ""}`
-                : currentWork
+              {currentWork
                   ? t("作品档案", "作品アーカイブ", "TITLE RECORD")
                   : t("地点档案", "スポット詳細", "PLACE ARCHIVE")}
             </span>
@@ -4791,109 +4721,6 @@ export function AnimeAtlas() {
               <X size={18} />
             </button>
           </div>
-
-          {record?.kind === "catalog" && (
-            <>
-              <h2 id="anime-record">
-                {t("全部作品", "作品一覧", "All Titles")}
-              </h2>
-              <input
-                className={s.catalogSearch}
-                type="search"
-                value={catalogQuery}
-                onChange={(e) => {
-                  setCatalogQuery(e.target.value);
-                  setCatalogLimit(80);
-                }}
-                aria-label={t("筛选作品目录", "作品目録を絞り込む", "Filter title catalogue")}
-                placeholder={t(
-                  "搜索片名、导演、制作公司或年份",
-                  "作品名・監督・制作会社・年で検索",
-                  "Filter by title, director, studio, or year",
-                )}
-              />
-              <div className={s.catalogToolbar}>
-                {(["", "TV", "Movie", "OVA", "ONA", "Short"] as const).map((fmt) => (
-                  <button
-                    key={fmt || "all"}
-                    type="button"
-                    className={s.catalogTab}
-                    aria-pressed={catalogFormat === fmt}
-                    onClick={() => {
-                      setCatalogFormat(fmt);
-                      setCatalogLimit(80);
-                    }}
-                  >
-                    {fmt ? FORMAT_LABELS[fmt]?.[locale] ?? fmt : t("全部", "すべて", "All")}
-                  </button>
-                ))}
-              </div>
-              <CatalogInsightsPanel
-                works={works}
-                earliestYear={earliestYear}
-                locale={locale}
-                filters={catalogFilterState}
-                workMarks={passport.works}
-                onChangeFilters={updateCatalogFilters}
-                onResetFilters={resetCatalogFilters}
-              />
-              {catalogItems.slice(0, catalogLimit).map((work) => (
-                <button
-                  type="button"
-                  key={work.id}
-                  className={s.placeRow}
-                  onClick={() => showRecord({ kind: "work", id: work.id })}
-                >
-                  <WorkPoster
-                    work={work}
-                    locale={locale}
-                    year={earliestYear.get(work.id)}
-                    size="thumb"
-                  />
-                  <span>
-                    {work[locale]}
-                    <span className={s.catalogMeta}>
-                      {[
-                        localizeStudio(work.studio, locale),
-                        localizePeople(work.director, locale),
-                        work.format ? FORMAT_LABELS[work.format]?.[locale] : undefined,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    <CatalogCrossBadges
-                      work={work}
-                      locale={locale}
-                      sort={catalogSort}
-                      mark={passport.works[work.id]}
-                    />
-                  </span>
-                  <small>
-                    {work.score ? `★${work.score.toFixed(1)} · ` : ""}
-                    {earliestYear.get(work.id)}
-                  </small>
-                </button>
-              ))}
-              {catalogItems.length > catalogLimit && (
-                <button
-                  type="button"
-                  className={s.windowBtn}
-                  onClick={() => setCatalogLimit((n) => n + 100)}
-                >
-                  {t(
-                    `加载更多（剩余 ${catalogItems.length - catalogLimit} 部）`,
-                    `さらに読み込む（残り${catalogItems.length - catalogLimit}作品）`,
-                    `Load more (${catalogItems.length - catalogLimit} remaining)`,
-                  )}
-                </button>
-              )}
-              {catalogItems.length === 0 && (
-                <p role="status">
-                  {t("没有匹配的作品。", "該当する作品がありません。", "No matching titles.")}
-                </p>
-              )}
-            </>
-          )}
 
           {currentWork && (
             <>

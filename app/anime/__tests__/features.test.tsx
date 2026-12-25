@@ -538,9 +538,10 @@ describe("Optimization #5: On This Day, Century Trends & Cross-Platform Catalog 
     // On This Day strip renders in Chronicle mode
     expect(screen.getByText(/历史上的今天|近期首播纪念/)).toBeInTheDocument();
 
-    // Open Catalog drawer
-    fireEvent.click(screen.getByText("发现"));
-    fireEvent.click(screen.getByRole("button", { name: "作品目录" }));
+    fireEvent.click(screen.getByRole("button", { name: "作品馆" }));
+    expect(screen.getByRole("region", { name: "作品馆" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "播放年表" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "筛选与排序" }));
     expect(screen.getByRole("button", { name: "多平台共识榜" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "东亚口碑偏高" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "海外口碑偏高" })).toBeInTheDocument();
