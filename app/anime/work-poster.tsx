@@ -26,8 +26,9 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
   const sources = [work.poster, work.posterLarge, derivedBgmSrc];
   const src = sources.find(url => url && !failed.includes(url));
   const isHeader = size === "feature" || size === "hero";
+  const showPendingPlate = isHeader || size === "thumb";
   const [loadedSrc, setLoadedSrc] = useState<string>();
-  const pending = isHeader && src !== loadedSrc;
+  const pending = showPendingPlate && src !== loadedSrc;
   const displayYear = year ?? Number((work.premiere ?? "1963").slice(0, 4)) ?? 1963;
   const era = getAnimeEra(Number.isFinite(displayYear) ? displayYear : 1963);
   const title = work[locale];
@@ -66,7 +67,7 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
         referrerPolicy="no-referrer"
         loading={size === "thumb" || size === "gallery" ? "lazy" : "eager"}
         decoding="async"
-        onLoad={isHeader ? () => setLoadedSrc(src) : undefined}
+        onLoad={showPendingPlate ? () => setLoadedSrc(src) : undefined}
         onError={() => setFailed(prev => [...prev, src])}
       />
       {plate}

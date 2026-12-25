@@ -57,9 +57,9 @@ export function WorksGallery({ items, limit, onMore, onOpen, searchRef, ...panel
               onChange={(e) => onChangeFilters({ query: e.target.value })}
               aria-label={t("筛选作品目录", "作品目録を絞り込む", "Filter title catalogue")}
               placeholder={t(
-                "搜索片名、导演、制作公司或年份",
-                "作品名・監督・制作会社・年で検索",
-                "Title, director, studio or year",
+                "搜索片名、导演或制作社",
+                "作品名・監督・制作会社",
+                "Title, director, studio",
               )}
             />
           </label>
@@ -176,9 +176,20 @@ export function WorksGallery({ items, limit, onMore, onOpen, searchRef, ...panel
               <WorkPoster work={work} locale={locale} year={earliestYear.get(work.id)} size="gallery" />
               <strong title={work[locale]}>{work[locale]}</strong>
               <small>
-                {[earliestYear.get(work.id), work.format && FORMAT_LABELS[work.format]?.[locale]]
-                  .filter(Boolean)
-                  .join(" · ")}
+                <span>
+                  {[
+                    earliestYear.get(work.id),
+                    work.format &&
+                      (locale === "zh"
+                        ? shortFormats[work.format as keyof typeof shortFormats] ??
+                          FORMAT_LABELS[work.format]?.[locale]
+                        : work.format === "OVA" || work.format === "ONA" || work.format === "TV"
+                          ? work.format
+                          : FORMAT_LABELS[work.format]?.[locale]),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
                 {work.score ? <em>★ {work.score.toFixed(1)}</em> : null}
               </small>
               {(workMarks[work.id] ||

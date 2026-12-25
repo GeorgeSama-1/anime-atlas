@@ -677,13 +677,30 @@
 .otdLead {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.otdLead strong,
+.otdKind {
+  white-space: nowrap;
+  flex: none;
 }
 
 .otdLead strong {
   color: var(--red);
   font-variant-numeric: tabular-nums;
+}
+
+.otdPreview {
+  color: var(--muted);
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .otdBody {

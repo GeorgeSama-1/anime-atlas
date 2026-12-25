@@ -100,9 +100,37 @@
   transition: transform .25s, box-shadow .25s;
 }
 .work:hover > span:first-child { transform: translateY(-4px); box-shadow: 0 10px 20px #24150130; }
-.work strong { margin: 12px 0 6px; font: 650 16px/1.4 var(--section-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
-.work small { font: 12px/1.5 system-ui,sans-serif; color: var(--muted); width: 100%; }
-.work em { float: right; font-style: normal; color: var(--red); }
+.work strong {
+  margin: 10px 0 5px;
+  font: 650 15.5px/1.36 var(--section-serif);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  width: 100%;
+}
+.work small {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font: 12px/1.5 system-ui,sans-serif;
+  color: var(--muted);
+  width: 100%;
+  margin-top: auto;
+}
+.work small > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work em {
+  flex: none;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--red);
+}
 .gallery .more, .empty { display: block; text-align: center; margin: 44px auto 0; color: var(--red); }
 .gallery .more { padding: 10px 36px; border-bottom: 1px solid var(--red); }
 .drawer {
@@ -115,6 +143,8 @@
   margin: 0;
   padding: 0;
   border: 0;
+  border-left: 1px solid var(--line);
+  box-shadow: -12px 0 36px rgba(18, 12, 8, 0.2);
   color: var(--ink);
   background: var(--paper);
   overflow: auto;
@@ -137,25 +167,24 @@
   .compact { display:inline; }
   .search input { font-size: 16px; }
   .search input::placeholder { font-size: 13px; }
-  .feature { min-height: 206px; padding: 20px 16px; }
-  .feature h3 { font-size: clamp(23px, 6vw, 31px); margin-block: 10px 8px; }
-  .featureText { width: 56%; }
+  .feature { min-height: 214px; padding: 18px 16px; }
+  .feature h3 { font-size: clamp(21px, 5.6vw, 28px); margin-block: 8px 6px; }
+  .featureText { position: relative; z-index: 2; width: 52%; padding-right: 6px; }
   .kicker { letter-spacing: .04em; font-size: 10px; }
-  .feature p { font-size: 12px; }
-  .featureText button { font-size: 12px; padding: 8px 10px; margin-top: 14px; }
-  .stack { left: 60%; right: 1%; }
-  .stack > span { top: 11%; height: min(61%, 34vw); border-width: 2px; }
-  .stack > span:first-child { transform: translateX(-76%) rotate(-11deg); top: 15%; }
-  .stack > span:nth-child(2) { transform: translateX(-18%) rotate(14deg); top: 15%; }
-  .arrows { bottom: 9px; right: 6%; }
+  .feature p { font-size: 12px; line-height: 1.5; }
+  .featureText button { font-size: 12px; padding: 7px 11px; margin-top: 12px; }
+  .stack { left: 56%; right: 14px; top: 14px; bottom: 48px; }
+  .stack > span { top: 8%; height: min(86%, 32vw); border-width: 2px; transform: translateX(-48%) rotate(1deg); }
+  .stack > span:first-child { transform: translateX(-68%) rotate(-9deg); filter: brightness(.78); top: 14%; }
+  .stack > span:nth-child(2) { transform: translateX(-28%) rotate(9deg); filter: brightness(.84); top: 14%; }
+  .arrows { bottom: 10px; right: 12px; z-index: 3; }
   .arrows button { width: 34px; height: 34px; }
-  .shelf { margin: 12px 0 18px; display: block; border: 0; }
-  .formats { border-bottom: 1px solid var(--line); }
-  .formats { gap: 12px; justify-content: space-between; }
-  .formats button { font-size: 13px; padding: 10px 0; }
-  .total { justify-content: flex-end; margin-top: 12px; font-size: 12px; }
-  .grid { gap: 20px 14px; grid-template-columns: repeat(auto-fill,minmax(132px,1fr)); }
-  .work strong { font-size: 15px; }
+  .shelf { margin: 12px 0 16px; display: block; border: 0; }
+  .formats { border-bottom: 1px solid var(--line); gap: 6px; justify-content: flex-start; }
+  .formats button { min-width: 44px; min-height: 40px; font-size: 13px; padding: 8px 9px; text-align: center; }
+  .total { justify-content: space-between; margin-top: 10px; font-size: 12px; }
+  .grid { gap: 20px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work strong { font-size: 14.5px; }
 }
 @media(prefers-reduced-motion:reduce) {
   .stack > span, .work > span:first-child { transition: none; }

@@ -1251,10 +1251,12 @@ export function AnimeAtlas() {
 
   const timelineTicks = useMemo(() => {
     if (to - from <= 12) return [from, to];
-    const step = to - from > 70 ? 20 : to - from > 30 ? 10 : 5;
+    const span = to - from;
+    const step = span > 70 ? 20 : span > 30 ? 10 : 5;
+    const minEdgeGap = Math.max(6, Math.round(span * 0.085));
     const list: number[] = [from];
-    const firstRounded = Math.ceil((from + 4) / step) * step;
-    for (let y = firstRounded; y <= to - 4; y += step) list.push(y);
+    const firstRounded = Math.ceil((from + minEdgeGap) / step) * step;
+    for (let y = firstRounded; y <= to - minEdgeGap; y += step) list.push(y);
     list.push(to);
     return list;
   }, [from, to]);
@@ -2388,21 +2390,23 @@ export function AnimeAtlas() {
             year={earliestYear.get(work.id)}
             size="thumb"
           />
-          <span>
-            {work[locale]}
-            <small>
+          <span className={s.resultBody}>
+            <span className={s.resultTitle}>{work[locale]}</span>
+            <small className={s.resultMeta}>
               {[
                 work.premiere ?? earliestYear.get(work.id),
                 localizeStudio(work.studio, locale),
                 localizePeople(work.director, locale),
-                work.dbScore
-                  ? `${t("豆瓣", "Douban", "Douban")} ${work.dbScore.toFixed(1)}`
-                  : work.score
-                    ? `★${work.score.toFixed(1)}`
-                    : undefined,
               ]
                 .filter(Boolean)
                 .join(" · ")}
+              {(work.dbScore || work.score) && (
+                <em className={s.resultScore}>
+                  {work.dbScore
+                    ? `${t("豆瓣", "Douban", "Douban")} ${work.dbScore.toFixed(1)}`
+                    : `★ ${work.score!.toFixed(1)}`}
+                </em>
+              )}
             </small>
           </span>
         </button>
@@ -2548,6 +2552,7 @@ export function AnimeAtlas() {
               <summary className={s.modeBtn} title={t("发现", "見つける", "Discover")}>
                 <Compass size={15} />
                 <span>{t("发现", "見つける", "Discover")}</span>
+                <ChevronDown size={12} className={s.discoverChevron} aria-hidden="true" />
               </summary>
               <div className={s.discoverMenu}>
                 <button type="button" className={s.planCta} onClick={() => {
@@ -3258,7 +3263,7 @@ export function AnimeAtlas() {
                   <Footprints size={22} />
                   <span>
                     <strong>{t("按作品安排巡礼", "作品別巡礼プラン", "Plan a pilgrimage")}</strong>
-                    <small>{t("宇治 · 湘南藤泽 · 东京 · 飞驒古川（步行 / 公共交通 / 自驾）", "宇治・湘南藤沢・東京・飛騨古川（徒歩・電車・車）", "Uji · Shonan & Fujisawa · Tokyo · Hida (Walk / Rail / Drive)")}</small>
+                    <small>{t("宇治 · 湘南藤泽 · 东京 · 飞驒古川（步行 / 电车 / 自驾）", "宇治・湘南藤沢・東京・飛騨古川（徒歩・電車・車）", "Uji · Shonan & Fujisawa · Tokyo · Hida (Walk / Rail / Drive)")}</small>
                   </span>
                   <ChevronRight size={16} />
                 </button>
@@ -3508,9 +3513,11 @@ export function AnimeAtlas() {
                     </option>
                   ))}
                 </select>
-                <span className={s.filterCount}>
-                  {localPlaces.length} {t("处", "件", "sites")}
-                </span>
+                {localPlaces.length !== places.length && (
+                  <span className={s.filterCount}>
+                    {localPlaces.length} {t("处", "件", "sites")}
+                  </span>
+                )}
               </>
             )}
 
@@ -4843,15 +4850,22 @@ export function AnimeAtlas() {
               <h3>{t("编年记录", "編年記録", "CHRONOLOGY")}</h3>
               {timeline
                 .filter((event) => event.work === currentWork.id)
-                .map((event) => (
-                  <div key={event.id} className={s.entry}>
-                    <button type="button" onClick={() => openEvent(event)}>
-                      <b>{event.date ?? event.year}</b>{" "}
-                      {pickEventText(event.zh, event.ja, event.en, locale)}
-                    </button>
-                    <Source href={event.source} locale={locale} />
-                  </div>
-                ))}
+                .map((event) => {
+                  const datePrefix = String(event.date ?? event.year);
+                  const rawText = pickEventText(event.zh, event.ja, event.en, locale);
+                  const cleanText = rawText.startsWith(datePrefix)
+                    ? rawText.slice(datePrefix.length).replace(/^[\s·—–\-:：]+/, "")
+                    : rawText;
+                  return (
+                    <div key={event.id} className={s.entry}>
+                      <button type="button" onClick={() => openEvent(event)}>
+                        <b>{datePrefix}</b>{" "}
+                        {cleanText || rawText}
+                      </button>
+                      <Source href={event.source} locale={locale} />
+                    </div>
+                  );
+                })}
               {currentWorkPlaces.length > 0 && (
                 <h3>
                   {t(

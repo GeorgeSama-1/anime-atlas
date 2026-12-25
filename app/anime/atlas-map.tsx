@@ -513,21 +513,180 @@ export function AnimeAtlasMap({
     [markers, px, py, size.width, size.height, selectedId, isQuizActive, hasJourney],
   );
 
-  const groups: (typeof visible)[] = [];
-  for (const marker of visible) {
-    if (marker.stepNumber !== undefined) {
-      groups.push([marker]);
-      continue;
+  const groups = useMemo(() => {
+    const out: (typeof visible)[] = [];
+    for (const marker of visible) {
+      if (marker.stepNumber !== undefined) {
+        out.push([marker]);
+        continue;
+      }
+      const cluster = out.find(
+        (g) =>
+          g[0].stepNumber === undefined &&
+          Math.hypot(g[0].x - marker.x, g[0].y - marker.y) <
+            (view.zoom < 11 ? 30 : view.zoom < 14 ? 14 : 6),
+      );
+      if (cluster) cluster.push(marker);
+      else out.push([marker]);
     }
-    const cluster = groups.find(
-      (g) =>
-        g[0].stepNumber === undefined &&
-        Math.hypot(g[0].x - marker.x, g[0].y - marker.y) <
-          (view.zoom < 11 ? 30 : view.zoom < 14 ? 14 : 6),
-    );
-    if (cluster) cluster.push(marker);
-    else groups.push([marker]);
-  }
+    return out;
+  }, [visible, view.zoom]);
+
+  const { markerLabels, visibleTowns } = useMemo(() => {
+    type Box = { x1: number; y1: number; x2: number; y2: number };
+    type Placement = { dx: number; dy: number; anchor: "start" | "end" | "middle" };
+    const overlaps = (a: Box, b: Box, padX = 5, padY = 3) =>
+      a.x1 - padX < b.x2 && a.x2 + padX > b.x1 && a.y1 - padY < b.y2 && a.y2 + padY > b.y1;
+    const estWidth = (text: string, fontSize: number) => {
+      let w = 0;
+      for (const ch of text) {
+        w += /[\u2e80-\u9fff\u3040-\u30ff\uff00-\uffef]/.test(ch) ? fontSize * 1.06 : fontSize * 0.62;
+      }
+      return w + 8;
+    };
+    const makeLabelBox = (x: number, y: number, w: number, h: number, anchor: Placement["anchor"]): Box => {
+      const x1 = anchor === "start" ? x : anchor === "end" ? x - w : x - w / 2;
+      return { x1, y1: y - h * 0.78, x2: x1 + w, y2: y + h * 0.28 };
+    };
+    const inViewport = (b: Box) =>
+      b.x1 >= 6 && b.x2 <= size.width - 6 && b.y1 >= 6 && b.y2 <= size.height - 6;
+
+    const placedBoxes: Box[] = [];
+    // Reserve HUD / legend zones on overview zoom so decorative labels don't tuck behind overlays
+    const hudBoxes: Box[] = [];
+    if (view.zoom < 8) {
+      hudBoxes.push({ x1: 0, y1: 0, x2: Math.min(315, size.width * 0.62), y2: isHistory ? 195 : 74 });
+      hudBoxes.push({ x1: 0, y1: size.height - 86, x2: Math.min(248, size.width * 0.56), y2: size.height });
+      hudBoxes.push({ x1: size.width - 62, y1: 0, x2: size.width, y2: 120 });
+    }
+
+    // Seed island region labels (e.g. 本州 / 九州 / 四国 / 北海道) so city callouts & towns avoid them
+    if (view.zoom < 8 && labelsVisible && !isQuizActive) {
+      for (const [rx, ry, cn, ja, en, isSea] of regionLabels) {
+        if (isSea) continue;
+        const text = tr(cn, ja, en);
+        const w = estWidth(text, 15);
+        placedBoxes.push(makeLabelBox(px(rx), py(ry), w, 17, "middle"));
+      }
+    }
+
+    const pinBoxes = groups.map((g) => ({
+      id: g[0].id,
+      box: {
+        x1: g[0].x - (g.length > 1 ? 12 : 9),
+        y1: g[0].y - (g.length > 1 ? 12 : 9),
+        x2: g[0].x + (g.length > 1 ? 12 : 9),
+        y2: g[0].y + (g.length > 1 ? 12 : 9),
+      },
+    }));
+
+    const markerLabelsMap = new Map<string, Placement>();
+    if (labelsVisible && !isQuizActive) {
+      const ranked = [...groups].sort((a, b) => {
+        const score = (g: typeof visible) => {
+          const m = g[0];
+          if (m.id === selectedId) return 10_000;
+          if (m.stepNumber !== undefined) return 5_000 - m.stepNumber;
+          return g.length * 10;
+        };
+        return score(b) - score(a);
+      });
+
+      for (const group of ranked) {
+        const m = group[0];
+        const isActive = m.id === selectedId;
+        const hasStep = m.stepNumber !== undefined;
+        if (!isActive && !hasStep && view.zoom >= 8) continue;
+
+        const text = view.zoom < 8 && !hasStep ? m.city : m.label;
+        const fontSize = isActive ? 13 : 12;
+        const w = estWidth(text, fontSize);
+        const h = fontSize + 3;
+        const preferLeft = m.x > size.width * (routeView ? 0.52 : 0.68);
+
+        const candidates: Placement[] = hasStep
+          ? preferLeft
+            ? [
+                { dx: -17, dy: 4, anchor: "end" },
+                { dx: 17, dy: 4, anchor: "start" },
+                { dx: 0, dy: -16, anchor: "middle" },
+                { dx: 0, dy: 22, anchor: "middle" },
+              ]
+            : [
+                { dx: 17, dy: 4, anchor: "start" },
+                { dx: -17, dy: 4, anchor: "end" },
+                { dx: 0, dy: -16, anchor: "middle" },
+                { dx: 0, dy: 22, anchor: "middle" },
+              ]
+          : preferLeft
+            ? [
+                { dx: -16, dy: -7, anchor: "end" },
+                { dx: 16, dy: -7, anchor: "start" },
+                { dx: -16, dy: 12, anchor: "end" },
+                { dx: 16, dy: 12, anchor: "start" },
+              ]
+            : [
+                { dx: 16, dy: -7, anchor: "start" },
+                { dx: -16, dy: -7, anchor: "end" },
+                { dx: 16, dy: 12, anchor: "start" },
+                { dx: -16, dy: 12, anchor: "end" },
+              ];
+
+        const fits = (c: Placement, strictHud: boolean) => {
+          const box = makeLabelBox(m.x + c.dx, m.y + c.dy, w, h, c.anchor);
+          if (!inViewport(box)) return false;
+          if (strictHud && hudBoxes.some((hb) => overlaps(box, hb, 2, 2))) return false;
+          if (placedBoxes.some((pb) => overlaps(box, pb, 5, 3))) return false;
+          if (pinBoxes.some((p) => p.id !== m.id && overlaps(box, p.box, 3, 2))) return false;
+          return true;
+        };
+
+        const chosen = candidates.find((c) => fits(c, !isActive && !hasStep));
+        if (chosen) {
+          markerLabelsMap.set(m.id, chosen);
+          placedBoxes.push(makeLabelBox(m.x + chosen.dx, m.y + chosen.dy, w, h, chosen.anchor));
+        } else if (isActive || hasStep) {
+          // Always show active / route-step labels, picking the slot with minimum collisions
+          let best = candidates[0];
+          let minHits = Infinity;
+          for (const c of candidates) {
+            const box = makeLabelBox(m.x + c.dx, m.y + c.dy, w, h, c.anchor);
+            const hits =
+              placedBoxes.filter((pb) => overlaps(box, pb, 4, 2)).length +
+              (inViewport(box) ? 0 : 10);
+            if (hits < minHits) {
+              minHits = hits;
+              best = c;
+            }
+          }
+          markerLabelsMap.set(m.id, best);
+          placedBoxes.push(makeLabelBox(m.x + best.dx, m.y + best.dy, w, h, best.anchor));
+        }
+      }
+    }
+
+    const townsKept: (typeof towns)[number][] = [];
+    if (labelsVisible && !isQuizActive && view.zoom < 8) {
+      for (const town of towns) {
+        const [lon, lat, cn, ja, en] = town;
+        const x = px(lon);
+        const y = py(lat);
+        if (x < 10 || x > size.width - 10 || y < 10 || y > size.height - 10) continue;
+        if (groups.some(([m]) => Math.hypot(x - m.x, y - m.y) < 34)) continue;
+        const text = tr(cn, ja, en);
+        const box = makeLabelBox(x + 5.5, y + 4, estWidth(text, 11), 13, "start");
+        const dotBox: Box = { x1: x - 4, y1: y - 4, x2: box.x2, y2: box.y2 };
+        if (!inViewport(dotBox)) continue;
+        if (hudBoxes.some((hb) => overlaps(dotBox, hb, 4, 4))) continue;
+        if (placedBoxes.some((pb) => overlaps(dotBox, pb, 6, 4))) continue;
+        if (pinBoxes.some((p) => overlaps(dotBox, p.box, 4, 4))) continue;
+        placedBoxes.push(dotBox);
+        townsKept.push(town);
+      }
+    }
+
+    return { markerLabels: markerLabelsMap, visibleTowns: townsKept };
+  }, [groups, labelsVisible, isQuizActive, view.zoom, size.width, size.height, isHistory, selectedId, routeView, px, py, tr]);
 
   const activate = (group: typeof visible) => {
     const m = group[0];
@@ -794,31 +953,39 @@ export function AnimeAtlasMap({
         <g className={s.tiles}>{tiles}</g>
 
         {/* Historical Demarcation Line (1945-1971 30°N / 27°N US Admin Ryukyu Line) */}
-        {territory.demarcationLat !== null && view.zoom < 9 && (
-          <g>
-            <line
-              x1={px(122.5)}
-              y1={py(territory.demarcationLat)}
-              x2={px(133.5)}
-              y2={py(territory.demarcationLat)}
-              className={s.demarcationLine}
-            />
-            {labelsVisible && !isQuizActive && (
-              <text
-                x={px(128.2)}
-                y={py(territory.demarcationLat) - 6}
-                textAnchor="middle"
-                className={s.demarcationText}
-              >
-                {tr(
-                  territory.demarcationLabelZh ?? "",
-                  territory.demarcationLabelJa ?? "",
-                  territory.demarcationLabelEn ?? "",
-                )}
-              </text>
-            )}
-          </g>
-        )}
+        {territory.demarcationLat !== null && view.zoom < 9 && (() => {
+          const lineY = py(territory.demarcationLat);
+          const narrow = size.width < 560;
+          const labelX = narrow
+            ? Math.max(12, Math.min(size.width - 180, px(124.2)))
+            : Math.max(255, Math.min(size.width - 180, px(129.6)));
+          const labelY = Math.min(size.height - (narrow ? 68 : 26), lineY - 7);
+          return (
+            <g>
+              <line
+                x1={px(122.5)}
+                y1={lineY}
+                x2={px(133.5)}
+                y2={lineY}
+                className={s.demarcationLine}
+              />
+              {labelsVisible && !isQuizActive && (
+                <text
+                  x={labelX}
+                  y={labelY}
+                  textAnchor={narrow || labelX <= 265 ? "start" : "middle"}
+                  className={s.demarcationText}
+                >
+                  {tr(
+                    territory.demarcationLabelZh ?? "",
+                    territory.demarcationLabelJa ?? "",
+                    territory.demarcationLabelEn ?? "",
+                  )}
+                </text>
+              )}
+            </g>
+          );
+        })()}
 
         {/* Pre-1945 historical territory context notes (1917-1944) */}
         {territory.pre1945Context && view.zoom < 7.5 && labelsVisible && !isQuizActive && (
@@ -876,22 +1043,14 @@ export function AnimeAtlasMap({
             </text>
           ))}
 
-        {labelsVisible &&
-          !isQuizActive &&
-          view.zoom < 8 &&
-          towns.map(([lon, lat, cn, ja, en]) => {
-            const x = px(lon);
-            const y = py(lat);
-            if (groups.some(([m]) => Math.hypot(x - m.x, y - m.y) < 30)) return null;
-            return (
-              <g key={en} transform={`translate(${x} ${y})`} className={s.town}>
-                <circle r="2.1" />
-                <text x="5.5" y="4">
-                  {tr(cn, ja, en)}
-                </text>
-              </g>
-            );
-          })}
+        {visibleTowns.map(([lon, lat, cn, ja, en]) => (
+          <g key={en} transform={`translate(${px(lon)} ${py(lat)})`} className={s.town}>
+            <circle r="2.1" />
+            <text x="5.5" y="4">
+              {tr(cn, ja, en)}
+            </text>
+          </g>
+        ))}
 
         {/* Chronological constellation arcs */}
         {arcsVisible && isHistory && !hasJourney && !isQuizActive && view.zoom < 12 && (
@@ -1223,16 +1382,19 @@ export function AnimeAtlasMap({
               </g>
               {labelsVisible &&
                 !(isActive && balloonVisible) &&
-                (isActive || view.zoom < 8 || hasStep) && (
-                  <text
-                    x={m.x > size.width * (routeView ? 0.5 : 0.68) ? -17 : 17}
-                    y={hasStep ? 4 : -9}
-                    textAnchor={m.x > size.width * (routeView ? 0.5 : 0.68) ? "end" : "start"}
-                    className={`${s.callout} ${isActive ? s.calloutActive : ""}`}
-                  >
-                    {view.zoom < 8 && !hasStep ? m.city : m.label}
-                  </text>
-                )}
+                markerLabels.has(m.id) && (() => {
+                  const placement = markerLabels.get(m.id)!;
+                  return (
+                    <text
+                      x={placement.dx}
+                      y={placement.dy}
+                      textAnchor={placement.anchor}
+                      className={`${s.callout} ${isActive ? s.calloutActive : ""}`}
+                    >
+                      {view.zoom < 8 && !hasStep ? m.city : m.label}
+                    </text>
+                  );
+                })()}
             </g>
           );
         })}

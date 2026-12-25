@@ -63,18 +63,18 @@ export function OnThisDayBanner({ result, locale, onJumpWork }: OnThisDayProps) 
     <details className={styles.otdStrip}>
       <summary>
         <span className={styles.otdLead}>
-          <Calendar size={12} aria-hidden="true" />
+          <Calendar size={12} aria-hidden="true" style={{ flex: "none" }} />
           <strong>{dateLabel}</strong>
-          <span>
+          <span className={styles.otdKind}>
             {result.isExact
               ? t("历史上的今天", "今日は何の日", "On This Day")
               : t("近期首播纪念", "近日の初公開", "This Week in History")}
           </span>
-          <span style={{ color: "var(--muted)", fontWeight: 500 }}>
+          <span className={styles.otdPreview} title={`${top.year} ${top.work[locale]}`}>
             · {top.year} {top.work[locale]}
           </span>
         </span>
-        <span style={{ fontSize: 11, color: "var(--muted)", flexShrink: 0 }}>
+        <span style={{ fontSize: 11, color: "var(--muted)", flexShrink: 0, whiteSpace: "nowrap" }}>
           {result.items.length} {t("部 ▾", "作 ▾", "▾")}
         </span>
       </summary>

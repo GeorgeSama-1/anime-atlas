@@ -133,10 +133,14 @@
   font-size: 13px;
 }
 .pills button[aria-pressed="true"] {
-  color: var(--paper);
-  background: var(--ink);
-  border-color: var(--ink);
+  color: #fffaf0;
+  background: #a33e29;
+  border-color: transparent;
   font-weight: 600;
+}
+:global(.dark) .pills button[aria-pressed="true"] {
+  background: #b84a32;
+  color: #fffaf0;
 }
 .bodyGrid {
   display: grid;
@@ -244,9 +248,10 @@
   font:
     11px/1.4 system-ui,
     sans-serif;
-  color: #fff;
-  background: #191a1aca;
-  padding: 5px 8px;
+  color: #fffaf0;
+  background: rgba(18, 16, 14, 0.84);
+  backdrop-filter: blur(4px);
+  padding: 5px 9px;
   border-top-left-radius: 8px;
   text-decoration: none;
 }
@@ -395,8 +400,12 @@
     padding: 5px 10px;
   }
   .field select {
-    font-size: 16px;
-    height: 44px;
+    font-size: 15px;
+    line-height: 1.25;
+    height: 40px;
+    min-height: 40px;
+    max-height: 42px;
+    padding: 0 10px;
     width: 100%;
   }
   .bodyGrid {

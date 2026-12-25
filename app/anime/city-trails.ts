@@ -620,9 +620,9 @@ export const cityTrails: CityTrail[] = [
         {
           priority: "optional",
           optionalHint: msg(
-            "若在七里滨起点先向东步行 10 分钟即可顺路打卡平交道（+25 分钟）。",
-            "七里ヶ浜出発前に東へ徒歩10分で立ち寄り可能（+約25分）。",
-            "Easy 10-min walk east from Shichirigahama before boarding for Fujisawa (+25 min).",
+            "可在七里滨起点先向东步行 10 分钟打卡（+约 25 分钟），或在藤泽返程乘江之电前往（+33 分钟）。",
+            "七里ヶ浜から東へ徒歩10分（+約25分）、または藤沢から江ノ電で立ち寄り（+33分）。",
+            "Walk 10 min east from Shichirigahama (+~25 min) or hop back by Enoden from Fujisawa (+33 min).",
           ),
         },
       ),
