@@ -6,7 +6,7 @@ import type { ChronicleWork } from "./chronicle-data";
 import { getAnimeEra, getEraSeal, type AtlasLocale } from "./era-meta";
 import s from "./atlas.module.css";
 
-type PosterSize = "thumb" | "lead" | "hero" | "gallery";
+type PosterSize = "thumb" | "lead" | "feature" | "hero" | "gallery";
 
 type Props = {
   work: ChronicleWork;
@@ -32,7 +32,7 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
   const sizeClass =
     size === "hero"
       ? s.posterHero
-      : size === "lead"
+      : size === "lead" || size === "feature"
         ? s.posterLead
         : size === "gallery"
           ? s.posterGalleryItem
@@ -46,7 +46,7 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
         alt={title}
         className={s.posterImg}
         referrerPolicy="no-referrer"
-        loading={size === "hero" || size === "lead" ? "eager" : "lazy"}
+        loading={size === "thumb" || size === "gallery" ? "lazy" : "eager"}
         decoding="async"
         onError={() => setFailed(prev => [...prev, src])}
       />
@@ -71,7 +71,7 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
   );
 
   if (onClick) {
-    return (
+    const button = (
       <button
         type="button"
         className={`${s.posterFrame} ${sizeClass} ${s.posterClickable}`}
@@ -88,6 +88,15 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
       >
         {inner}
       </button>
+    );
+    if (size !== "feature" || !src) return button;
+    // Share the current cover (including fallbacks) without sampling cross-origin pixels.
+    return (
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={s.featureTint} src={src} alt="" referrerPolicy="no-referrer" decoding="async" />
+        {button}
+      </>
     );
   }
 

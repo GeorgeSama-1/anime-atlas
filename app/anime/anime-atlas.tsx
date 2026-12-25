@@ -2403,6 +2403,21 @@ export function AnimeAtlas() {
   const activeSeasonText = activeWork.season
     ? SEASON_LABELS[activeWork.season]?.[locale] ?? ""
     : "";
+  const alternateTitle = locale === "ja" ? activeWork.en : activeWork.ja;
+  const featureDirector = localizePeople(activeWork.director, locale);
+  const featureStudio = localizeStudio(activeWork.studio, locale);
+  const featureRating = activeWork.dbScore
+    ? { source: t("豆瓣", "Douban", "Douban"), value: activeWork.dbScore }
+    : activeWork.score
+      ? { source: "Bangumi", value: activeWork.score }
+      : activeWork.imdbScore
+        ? { source: "IMDb", value: activeWork.imdbScore }
+        : null;
+  // Keep the event itself for milestones outside the premiere year.
+  const featureSynopsis = active.year === parseYearNumber(activeWork.premiere)
+    ? t(activeWork.summaryZh ?? "", activeWork.summaryJa ?? "", activeWork.summaryEn ?? "")
+    : "";
+  const featureTrail = isHistory && trailForWork(activeWork.id);
   const currentQuizItem = ANIME_QUIZ_DECK[quizRound];
   const currentWorkTrail = currentWork && trailForWork(currentWork.id);
   const openGuide = (selection?: GuideSelection) => {
@@ -2901,25 +2916,47 @@ export function AnimeAtlas() {
           >
             {isHistory ? (
               <>
-                <div className={s.featureArt}>
+                <div className={s.featureSpread}>
                   <WorkPoster work={activeWork} locale={locale} year={active.year}
-                    size="lead" onClick={() => showRecord({ kind: "work", id: active.work })} />
-                </div>
-                <div className={s.captionLine}>
-                  {[active.date ?? active.year, activeSeasonText, activeFormatText].filter(Boolean).join("  /  ")}
-                </div>
-                <h2 className={s.featureTitle}>{activeWork[locale]}</h2>
-                <div className={s.byline}>
-                  {activeWork.studio && (
-                    <button type="button" className={s.studioLink}
-                      onClick={() => applyStudioFilter(activeWork.studio!)}>
-                      {localizeStudio(activeWork.studio, locale)}
-                    </button>
-                  )}
-                  {activeWork.director && <span>{localizePeople(activeWork.director, locale)}</span>}
+                    size="feature" onClick={() => showRecord({ kind: "work", id: active.work })} />
+                  <div className={s.featureInfo}>
+                    <div className={s.captionLine}>
+                      {[active.year, activeSeasonText, activeFormatText].filter(Boolean).join(" · ")}
+                    </div>
+                    <h2 className={s.featureTitle} title={activeWork[locale]}>{activeWork[locale]}</h2>
+                    {alternateTitle && alternateTitle.toLowerCase() !== activeWork[locale].toLowerCase() && (
+                      <p className={s.featureOriginal} lang={locale === "ja" ? "en" : "ja"} title={alternateTitle}>
+                        {alternateTitle}
+                      </p>
+                    )}
+                    <div className={s.byline}>
+                      {featureDirector && (
+                        <div>
+                          <span>{t("导演", "監督", "Director")}</span>
+                          <span title={featureDirector}>{featureDirector}</span>
+                        </div>
+                      )}
+                      {featureStudio && activeWork.studio && (
+                        <div>
+                          <span>{t("制作", "制作", "Studio")}</span>
+                          <button type="button" className={s.studioLink} title={featureStudio}
+                            onClick={() => applyStudioFilter(activeWork.studio!)}>
+                            {featureStudio}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {featureRating && (
+                      <div className={s.featureRating}>
+                        <Star size={14} fill="currentColor" aria-hidden="true" />
+                        <strong>{featureRating.value.toFixed(1)}</strong>
+                        <span>{featureRating.source}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <p className={s.copy}>
-                  {pickEventText(active.zh, active.ja, active.en, locale)}
+                  {featureSynopsis || pickEventText(active.zh, active.ja, active.en, locale)}
                 </p>
                 <div className={s.leadActions}>
                   <button
@@ -2943,15 +2980,22 @@ export function AnimeAtlas() {
                         : t("标为已看", "視聴済に", "Mark watched")}
                     </span>
                   </button>
-                  {activeEventPlace && (
+                  {featureTrail ? (
+                    <button type="button" className={s.ghostAction}
+                      onClick={() => openGuide({ trail: featureTrail, work: activeWork.id })}>
+                      <Footprints size={14} />
+                      <span>{t("巡礼路线", "巡礼ルート", "Walks")}</span>
+                    </button>
+                  ) : activeEventPlace && (
                     <button
                       type="button"
                       className={s.ghostAction}
+                      title={PLACE_KIND_LABELS[activeEventPlace.kind][locale]}
                       onClick={() => openPlace(activeEventPlace, false)}
                     >
                       <MapPin size={13} />
                       <span>
-                        {PLACE_KIND_LABELS[activeEventPlace.kind][locale]} ·{" "}
+                        <span className={s.featurePlaceKind}>{PLACE_KIND_LABELS[activeEventPlace.kind][locale]} · </span>
                         {placeCity(activeEventPlace, locale)}
                       </span>
                     </button>

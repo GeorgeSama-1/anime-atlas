@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnimeAtlas } from "../anime-atlas";
 import { events, works } from "../chronicle-data";
@@ -343,10 +343,16 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
 
     render(<AnimeAtlas />);
 
-    // Right-side active work lead card displays Astro Boy poster thumbnail
-    const leadPosterImgs = screen.getAllByRole("img", { name: "铁臂阿童木" });
-    expect(leadPosterImgs.length).toBeGreaterThanOrEqual(1);
-    expect(leadPosterImgs[0]).toHaveAttribute("src", expect.stringMatching(/^https:\/\//));
+    const work = works.find((item) => item.id === "atom")!;
+    const title = screen.getByRole("heading", { name: work.zh });
+    const feature = within(title.closest("aside")!);
+    const cover = feature.getByRole("img", { name: work.zh });
+    expect(cover).toHaveAttribute("src", work.poster);
+    expect(feature.getByText(work.ja)).toHaveAttribute("lang", "ja");
+    expect(feature.getByText("导演")).toBeInTheDocument();
+    expect(feature.getByRole("button", { name: "虫制作" })).toBeInTheDocument();
+    expect(feature.getByText(work.dbScore!.toFixed(1))).toBeInTheDocument();
+    expect(feature.getByText(work.summaryZh!)).toBeInTheDocument();
 
     // Open Work Dossier Detail Drawer and verify multi-platform Douban / IMDb / Bangumi links + Fullscreen Lightbox
     fireEvent.click(screen.getAllByRole("button", { name: "作品详情" })[0]);
