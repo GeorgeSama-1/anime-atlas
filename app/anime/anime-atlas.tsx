@@ -35,7 +35,6 @@ import {
   Search,
   Share2,
   Sparkles,
-  Star,
   Sun,
   TrainFront,
   Volume2,
@@ -86,10 +85,8 @@ import {
   FORMAT_LABELS,
   GENRE_LABELS,
   QUICK_SEARCH_CHIPS,
-  SEASON_LABELS,
   SOURCE_MATERIAL_LABELS,
   UJI_STOP_META,
-  formatBroadcastSpan,
   formatJapaneseEraYear,
   getAnimeEra,
   getEraPhaseIndex,
@@ -107,6 +104,7 @@ import {
   scoreFromDistanceKm,
 } from "./quiz-data";
 import { WorkPoster } from "./work-poster";
+import { WorkHeader } from "./work-header";
 import { PlaceGallery } from "./place-gallery";
 import { getCommonsFileUrl, getPlacePhotos, type PlacePhoto } from "./place-photos";
 import {
@@ -115,7 +113,6 @@ import {
   writeAtlasLocale,
 } from "./locale-sync";
 import {
-  localizeCast,
   localizeDbHonor,
   localizeEventText,
   localizePeople,
@@ -379,21 +376,6 @@ function formatDistanceLabel(km: number, locale: AtlasLocale): string {
       : `${value} km`;
 }
 
-function formatVotes(votes: number | undefined, locale: AtlasLocale): string {
-  if (!votes || votes <= 0) return "";
-  if (locale === "zh") {
-    if (votes >= 10000) return `${(votes / 10000).toFixed(1)} 万人评`;
-    return `${votes} 人评`;
-  }
-  if (locale === "ja") {
-    if (votes >= 10000) return `${(votes / 10000).toFixed(1)}万件`;
-    return `${votes}件`;
-  }
-  if (votes >= 1_000_000) return `${(votes / 1_000_000).toFixed(2)}M votes`;
-  if (votes >= 1_000) return `${(votes / 1_000).toFixed(1)}K votes`;
-  return `${votes} votes`;
-}
-
 function formatRouteDistance(route: PilgrimageRoute, locale: AtlasLocale): string {
   return locale === "zh"
     ? route.distanceZh
@@ -419,37 +401,6 @@ function isWorkAiringInYear(
   if (work.status === "RELEASING") return year >= startY;
   const endY = parseYearNumber(work.endDate) ?? startY;
   return year >= startY && year <= endY;
-}
-
-function formatRuntimeSpec(work: ChronicleWork, locale: AtlasLocale): string {
-  const parts: string[] = [];
-  if (work.eps && work.eps > 1) {
-    parts.push(
-      locale === "zh"
-        ? `${work.eps} 集`
-        : locale === "ja"
-          ? `全${work.eps}話`
-          : `${work.eps} eps`,
-    );
-  } else if (work.format === "Movie") {
-    parts.push(locale === "zh" ? "剧场版" : locale === "ja" ? "劇場長編" : "Feature");
-  }
-  if (work.dur) {
-    parts.push(
-      work.eps && work.eps > 1
-        ? locale === "zh"
-          ? `${work.dur} 分钟/集`
-          : locale === "ja"
-            ? `${work.dur}分/話`
-            : `${work.dur} min/ep`
-        : locale === "zh"
-          ? `${work.dur} 分钟`
-          : locale === "ja"
-            ? `${work.dur}分`
-            : `${work.dur} min`,
-    );
-  }
-  return parts.join(" · ");
 }
 
 export function AnimeAtlas() {
@@ -2397,22 +2348,6 @@ export function AnimeAtlas() {
     else if (activeWalkStop) showRecord({ kind: "place", id: activeWalkStop.id });
   };
 
-  const activeFormatText = activeWork.format
-    ? FORMAT_LABELS[activeWork.format]?.[locale] ?? activeWork.format
-    : "";
-  const activeSeasonText = activeWork.season
-    ? SEASON_LABELS[activeWork.season]?.[locale] ?? ""
-    : "";
-  const alternateTitle = locale === "ja" ? activeWork.en : activeWork.ja;
-  const featureDirector = localizePeople(activeWork.director, locale);
-  const featureStudio = localizeStudio(activeWork.studio, locale);
-  const featureRating = activeWork.dbScore
-    ? { source: t("豆瓣", "Douban", "Douban"), value: activeWork.dbScore }
-    : activeWork.score
-      ? { source: "Bangumi", value: activeWork.score }
-      : activeWork.imdbScore
-        ? { source: "IMDb", value: activeWork.imdbScore }
-        : null;
   // Keep the event itself for milestones outside the premiere year.
   const featureSynopsis = active.year === parseYearNumber(activeWork.premiere)
     ? t(activeWork.summaryZh ?? "", activeWork.summaryJa ?? "", activeWork.summaryEn ?? "")
@@ -2916,45 +2851,13 @@ export function AnimeAtlas() {
           >
             {isHistory ? (
               <>
-                <div className={s.featureSpread}>
-                  <WorkPoster work={activeWork} locale={locale} year={active.year}
-                    size="feature" onClick={() => showRecord({ kind: "work", id: active.work })} />
-                  <div className={s.featureInfo}>
-                    <div className={s.captionLine}>
-                      {[active.year, activeSeasonText, activeFormatText].filter(Boolean).join(" · ")}
-                    </div>
-                    <h2 className={s.featureTitle} title={activeWork[locale]}>{activeWork[locale]}</h2>
-                    {alternateTitle && alternateTitle.toLowerCase() !== activeWork[locale].toLowerCase() && (
-                      <p className={s.featureOriginal} lang={locale === "ja" ? "en" : "ja"} title={alternateTitle}>
-                        {alternateTitle}
-                      </p>
-                    )}
-                    <div className={s.byline}>
-                      {featureDirector && (
-                        <div>
-                          <span>{t("导演", "監督", "Director")}</span>
-                          <span title={featureDirector}>{featureDirector}</span>
-                        </div>
-                      )}
-                      {featureStudio && activeWork.studio && (
-                        <div>
-                          <span>{t("制作", "制作", "Studio")}</span>
-                          <button type="button" className={s.studioLink} title={featureStudio}
-                            onClick={() => applyStudioFilter(activeWork.studio!)}>
-                            {featureStudio}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    {featureRating && (
-                      <div className={s.featureRating}>
-                        <Star size={14} fill="currentColor" aria-hidden="true" />
-                        <strong>{featureRating.value.toFixed(1)}</strong>
-                        <span>{featureRating.source}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <WorkHeader
+                  work={activeWork}
+                  locale={locale}
+                  year={active.year}
+                  onPoster={() => showRecord({ kind: "work", id: active.work })}
+                  onStudio={applyStudioFilter}
+                />
                 <p className={s.copy}>
                   {featureSynopsis || pickEventText(active.zh, active.ja, active.en, locale)}
                 </p>
@@ -4730,6 +4633,7 @@ export function AnimeAtlas() {
       {/* Opaque Frosted Glass Detail Drawer (Archive / Dossier / Place Genealogy) */}
       <dialog
         className={s.drawer}
+        data-work={!!currentWork}
         ref={dialog}
         aria-labelledby="anime-record"
         onCancel={(e) => {
@@ -4768,71 +4672,16 @@ export function AnimeAtlas() {
 
           {currentWork && (
             <>
-              {/* Cinema Hero Stage: Ambient Blurred Backdrop + Framed Key-Visual Poster */}
-              <div className={s.dossierHero}>
-                {(currentWork.posterLarge ?? currentWork.poster) && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={currentWork.poster ?? currentWork.posterLarge}
-                    alt=""
-                    aria-hidden="true"
-                    className={s.dossierBackdrop}
-                    referrerPolicy="no-referrer"
-                  />
-                )}
-                <div className={s.dossierScrim} aria-hidden="true" />
-                <WorkPoster
-                  work={currentWork}
-                  locale={locale}
-                  year={earliestYear.get(currentWork.id)}
-                  size="hero"
-                  onClick={
-                    currentWork.posterLarge ?? currentWork.poster
-                      ? () => setLightboxWork(currentWork)
-                      : undefined
-                  }
-                />
-                <div className={s.dossierHeroMeta}>
-                  <div className={s.leadMetaRow}>
-                    {currentWork.format && (
-                      <span className={s.formatPill}>
-                        {FORMAT_LABELS[currentWork.format]?.[locale] ?? currentWork.format}
-                      </span>
-                    )}
-                    {currentWork.season && (
-                      <span className={s.formatPill}>
-                        {SEASON_LABELS[currentWork.season]?.[locale]}
-                      </span>
-                    )}
-                    {currentWork.score && (
-                      <span className={s.scorePill}>
-                        <Star size={10} fill="currentColor" />
-                        {currentWork.score.toFixed(1)}
-                      </span>
-                    )}
-                  </div>
-                  <h2 id="anime-record">{currentWork[locale]}</h2>
-                  {(() => {
-                    const sub =
-                      locale === "zh"
-                        ? currentWork.ja
-                        : locale === "ja"
-                          ? currentWork.en &&
-                              currentWork.en !== currentWork.ja &&
-                              !/[\u4e00-\u9fff\u3040-\u30ff]/.test(currentWork.en)
-                            ? currentWork.en
-                            : ""
-                          : currentWork.ja && currentWork.ja !== currentWork.en
-                            ? currentWork.ja
-                            : "";
-                    return sub ? (
-                      <p className={s.original} lang={locale === "ja" ? "en" : "ja"} style={{ margin: 0 }}>
-                        {sub}
-                      </p>
-                    ) : null;
-                  })()}
-                </div>
-              </div>
+              <WorkHeader
+                detailed
+                work={currentWork}
+                locale={locale}
+                year={parseYearNumber(currentWork.premiere) ?? earliestYear.get(currentWork.id)}
+                onPoster={currentWork.posterLarge ?? currentWork.poster
+                  ? () => setLightboxWork(currentWork)
+                  : undefined}
+                onStudio={applyStudioFilter}
+              />
 
               {currentWorkTrail && (
                 <button type="button" className={s.planCta}
@@ -4892,235 +4741,46 @@ export function AnimeAtlas() {
                 </button>
               </div>
 
-              {/* Multi-Platform Authoritative Ratings & Direct Links (Douban · IMDb · Bangumi · AniList · MAL · TMDB · Wiki) */}
-              <h3>{t("评分与链接", "評価・外部リンク", "RATINGS & LINKS")}</h3>
-              <div className={s.ratingMatrix}>
-                <a
-                  className={s.ratingCard}
-                  href={
-                    currentWork.dbId
-                      ? `https://movie.douban.com/subject/${currentWork.dbId}/`
-                      : `https://search.douban.com/movie/subject_search?search_text=${encodeURIComponent(currentWork.zh)}`
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <span className={s.ratingCardHead}>
-                    <span className={s.ratingBrand}>
-                      <i className={s.ratingDot} style={{ background: "#007722" }} />
-                      {t("豆瓣", "Douban（中国）", "Douban")}
-                    </span>
-                    <ExternalLink size={11} />
-                  </span>
-                  <span className={s.ratingScoreRow}>
-                    <strong className={s.ratingScoreNum}>
-                      {currentWork.dbScore ? currentWork.dbScore.toFixed(1) : "—"}
-                    </strong>
-                    <span className={s.ratingScoreSub}>
-                      {currentWork.dbVotes
-                        ? formatVotes(currentWork.dbVotes, locale)
-                        : currentWork.dbId
-                          ? t("查看条目", "ページを見る", "View page")
-                          : t("搜索条目", "検索する", "Search")}
-                    </span>
-                  </span>
-                </a>
-
-                <a
-                  className={s.ratingCard}
-                  href={
-                    currentWork.imdbId
-                      ? `https://www.imdb.com/title/${currentWork.imdbId}/`
-                      : `https://www.imdb.com/find/?q=${encodeURIComponent(currentWork.en || currentWork.ja)}`
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <span className={s.ratingCardHead}>
-                    <span className={s.ratingBrand}>
-                      <i className={s.ratingDot} style={{ background: "#d6a400" }} />
-                      IMDb
-                    </span>
-                    <ExternalLink size={11} />
-                  </span>
-                  <span className={s.ratingScoreRow}>
-                    <strong className={s.ratingScoreNum}>
-                      {currentWork.imdbScore ? currentWork.imdbScore.toFixed(1) : "—"}
-                    </strong>
-                    <span className={s.ratingScoreSub}>
-                      {currentWork.imdbVotes
-                        ? formatVotes(currentWork.imdbVotes, locale)
-                        : currentWork.imdbId
-                          ? t("查看条目", "ページを見る", "View page")
-                          : t("搜索条目", "検索する", "Search")}
-                    </span>
-                  </span>
-                </a>
-
-                {currentWork.bgmId && (
-                  <a
-                    className={s.ratingCard}
-                    href={`https://bgm.tv/subject/${currentWork.bgmId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <span className={s.ratingCardHead}>
-                      <span className={s.ratingBrand}>
-                        <i className={s.ratingDot} style={{ background: "#f09199" }} />
-                        {t("番组计划", "Bangumi", "Bangumi")}
+              <div className={s.recordReferences}>
+                {currentWork.dbHonors && currentWork.dbHonors.length > 0 && (
+                  <div className={s.honorRibbon}>
+                    {currentWork.dbHonors.map((honor) => (
+                      <span key={honor} className={s.honorBadge}>
+                        ★ {localizeDbHonor(honor, locale)}
                       </span>
-                      <ExternalLink size={11} />
-                    </span>
-                    <span className={s.ratingScoreRow}>
-                      <strong className={s.ratingScoreNum}>
-                        {currentWork.score ? currentWork.score.toFixed(1) : "—"}
-                      </strong>
-                      <span className={s.ratingScoreSub}>
-                        {currentWork.bgmRank
-                          ? t(
-                              `全站第 ${currentWork.bgmRank} 名`,
-                              `順位 #${currentWork.bgmRank}`,
-                              `Rank #${currentWork.bgmRank}`,
-                            )
-                          : formatVotes(currentWork.bgmVotes, locale) ||
-                            t("查看条目", "ページを見る", "View page")}
-                      </span>
-                    </span>
-                  </a>
+                    ))}
+                  </div>
                 )}
 
-                {currentWork.alId && (
-                  <a
-                    className={s.ratingCard}
-                    href={`https://anilist.co/anime/${currentWork.alId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <span className={s.ratingCardHead}>
-                      <span className={s.ratingBrand}>
-                        <i className={s.ratingDot} style={{ background: "#02a9ff" }} />
-                        {t("动画资料库", "AniList", "AniList")}
-                      </span>
-                      <ExternalLink size={11} />
-                    </span>
-                    <span className={s.ratingScoreRow}>
-                      <strong className={s.ratingScoreNum}>
-                        {currentWork.alScore ? `${(currentWork.alScore / 10).toFixed(1)}` : "—"}
-                      </strong>
-                      <span className={s.ratingScoreSub}>
-                        {currentWork.alScore
-                          ? t(`好评率 ${currentWork.alScore}%`, `評価 ${currentWork.alScore}%`, `${currentWork.alScore}% score`)
-                          : t("查看条目", "ページを見る", "View page")}
-                      </span>
-                    </span>
-                  </a>
+                {(currentWork.wikiZh || currentWork.site) && (
+                  <div className={s.extLinksRow}>
+                    {currentWork.wikiZh && (
+                      <a
+                        className={s.extLinkPill}
+                        href={currentWork.wikiZh}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <span>{t("维基百科", "Wikipedia (中文)", "Wikipedia (ZH)")}</span>
+                        <ExternalLink size={11} />
+                      </a>
+                    )}
+                    {currentWork.site && (
+                      <a
+                        className={s.extLinkPill}
+                        href={currentWork.site}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <span>{t("官方网站", "公式サイト", "Official Site")}</span>
+                        <ExternalLink size={11} />
+                      </a>
+                    )}
+                  </div>
                 )}
               </div>
 
-              {currentWork.dbHonors && currentWork.dbHonors.length > 0 && (
-                <div className={s.honorRibbon}>
-                  {currentWork.dbHonors.map((honor) => (
-                    <span key={honor} className={s.honorBadge}>
-                      ★ {localizeDbHonor(honor, locale)}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {(currentWork.malId || currentWork.tmdb || currentWork.wikiZh || currentWork.site) && (
-                <div className={s.extLinksRow}>
-                  {currentWork.malId && (
-                    <a
-                      className={s.extLinkPill}
-                      href={`https://myanimelist.net/anime/${currentWork.malId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <span>{t("国际动画榜", "MyAnimeList", "MyAnimeList")}</span>
-                      <ExternalLink size={11} />
-                    </a>
-                  )}
-                  {currentWork.tmdb && (
-                    <a
-                      className={s.extLinkPill}
-                      href={`https://www.themoviedb.org/${currentWork.tmdb}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <span>{t("影视库", "TMDB", "TMDB")}</span>
-                      <ExternalLink size={11} />
-                    </a>
-                  )}
-                  {currentWork.wikiZh && (
-                    <a
-                      className={s.extLinkPill}
-                      href={currentWork.wikiZh}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <span>{t("维基百科", "Wikipedia (中文)", "Wikipedia (ZH)")}</span>
-                      <ExternalLink size={11} />
-                    </a>
-                  )}
-                  {currentWork.site && (
-                    <a
-                      className={s.extLinkPill}
-                      href={currentWork.site}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <span>{t("官方网站", "公式サイト", "Official Site")}</span>
-                      <ExternalLink size={11} />
-                    </a>
-                  )}
-                </div>
-              )}
-
               <dl className={s.factGrid} style={{ marginTop: 14 }}>
-                {formatBroadcastSpan(
-                  currentWork.premiere,
-                  currentWork.endDate,
-                  currentWork.status,
-                  locale,
-                ) && (
-                  <div className={s.factItem}>
-                    <dt>{t("放送 / 公映", "放送・公開", "BROADCAST")}</dt>
-                    <dd>
-                      {formatBroadcastSpan(
-                        currentWork.premiere,
-                        currentWork.endDate,
-                        currentWork.status,
-                        locale,
-                      )}
-                    </dd>
-                  </div>
-                )}
-                {formatRuntimeSpec(currentWork, locale) && (
-                  <div className={s.factItem}>
-                    <dt>{t("集数 / 片长", "話数・尺", "RUNTIME")}</dt>
-                    <dd>{formatRuntimeSpec(currentWork, locale)}</dd>
-                  </div>
-                )}
-                {currentWork.studio && (
-                  <div className={s.factItem}>
-                    <dt>{t("制作公司", "制作会社", "STUDIO")}</dt>
-                    <dd>
-                      <button
-                        type="button"
-                        className={s.studioLink}
-                        onClick={() => applyStudioFilter(currentWork.studio!)}
-                      >
-                        {localizeStudio(currentWork.studio, locale)}
-                      </button>
-                    </dd>
-                  </div>
-                )}
-                {localizePeople(currentWork.director, locale) && (
-                  <div className={s.factItem}>
-                    <dt>{t("导演", "監督", "DIRECTOR")}</dt>
-                    <dd>{localizePeople(currentWork.director, locale)}</dd>
-                  </div>
-                )}
                 {currentWork.sourceMat && SOURCE_MATERIAL_LABELS[currentWork.sourceMat] && (
                   <div className={s.factItem}>
                     <dt>{t("原作类型", "原作区分", "SOURCE")}</dt>
@@ -5143,54 +4803,21 @@ export function AnimeAtlas() {
                     </dd>
                   </div>
                 )}
-                {currentWork.bgmVotes && currentWork.bgmVotes > 0 && (
+                {currentWork.bgmRank && (
                   <div className={s.factItem}>
-                    <dt>{t("评分人数", "Bangumi評価数", "BANGUMI VOTES")}</dt>
-                    <dd>{formatVotes(currentWork.bgmVotes, locale)}</dd>
+                    <dt>{t("番组计划排名", "Bangumi 順位", "BANGUMI RANK")}</dt>
+                    <dd>#{currentWork.bgmRank}</dd>
                   </div>
                 )}
               </dl>
 
-              {((currentWork.genres && currentWork.genres.length > 0) ||
-                (locale === "zh" && currentWork.tags && currentWork.tags.length > 0)) && (
+              {locale === "zh" && !!currentWork.tags?.length && (
                 <div className={s.genreRow} style={{ marginTop: 8 }}>
-                  {(currentWork.genres ?? []).map((g) => (
-                    <span key={g} className={s.genreChip}>
-                      {GENRE_LABELS[g]?.[locale] ?? g}
-                    </span>
-                  ))}
-                  {locale === "zh" &&
-                    (currentWork.tags ?? [])
-                      .filter(
-                        (tg) =>
-                          !(currentWork.genres ?? []).some(
-                            (g) => GENRE_LABELS[g]?.zh === tg,
-                          ),
-                      )
-                      .map((tg) => (
-                        <span key={`tg-${tg}`} className={s.genreChip}>
-                          #{tg}
-                        </span>
-                      ))}
+                  {currentWork.tags
+                    .filter((tag) => !currentWork.genres?.some((genre) => GENRE_LABELS[genre]?.zh === tag))
+                    .map((tag) => <span key={tag} className={s.genreChip}>#{tag}</span>)}
                 </div>
               )}
-
-              {(() => {
-                const localizedCast = localizeCast(currentWork.cast, locale);
-                if (localizedCast.length === 0) return null;
-                return (
-                  <>
-                    <h3>{t("主要声优", "主要キャスト", "VOICE CAST")}</h3>
-                    <div className={s.castStrip}>
-                      {localizedCast.map((actor) => (
-                        <span key={actor} className={s.castChip}>
-                          {actor}
-                        </span>
-                      ))}
-                    </div>
-                  </>
-                );
-              })()}
 
               {(() => {
                 const synopsisText =

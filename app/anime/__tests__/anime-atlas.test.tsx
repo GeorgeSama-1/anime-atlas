@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnimeAtlas } from "../anime-atlas";
+import { WorkHeader } from "../work-header";
 import { events, works } from "../chronicle-data";
 import { CREATOR_CHRONICLES } from "../creator-chronicles";
 import { STORY_CHRONICLES } from "../story-chronicles";
@@ -337,6 +338,18 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     expect(quizBtn).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("distinguishes unrated entries from scores and never borrows a score for MAL", () => {
+    const work = { ...works.find((item) => item.id === "akira")!, dbScore: undefined, alScore: 79 };
+    render(<WorkHeader work={work} locale="zh" onStudio={vi.fn()} />);
+    const douban = screen.getByRole("link", { name: /豆瓣/ });
+    expect(douban).toHaveTextContent("暂无评分");
+    expect(douban.querySelector("strong")).toBeNull();
+    const aniList = screen.getByRole("link", { name: /AniList/ });
+    expect(aniList).toHaveTextContent("7.9");
+    expect(aniList).toHaveTextContent("79 / 100");
+    expect(screen.getByRole("link", { name: "MAL" })).toHaveTextContent(/^MAL$/);
+  });
+
   it("renders official key-visual posters in lead card, dossier drawer, and fullscreen lightbox", () => {
     const withPosters = works.filter((w) => /^https:\/\//.test(w.poster ?? ""));
     expect(withPosters.length).toBeGreaterThanOrEqual(2250);
@@ -351,20 +364,29 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     expect(feature.getByText(work.ja)).toHaveAttribute("lang", "ja");
     expect(feature.getByText("导演")).toBeInTheDocument();
     expect(feature.getByRole("button", { name: "虫制作" })).toBeInTheDocument();
-    expect(feature.getByText(work.dbScore!.toFixed(1))).toBeInTheDocument();
     expect(feature.getByText(work.summaryZh!)).toBeInTheDocument();
 
-    // Open Work Dossier Detail Drawer and verify multi-platform Douban / IMDb / Bangumi links + Fullscreen Lightbox
-    fireEvent.click(screen.getAllByRole("button", { name: "作品详情" })[0]);
-    expect(screen.getByText("评分与链接")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /豆瓣/ })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^https:\/\/.*douban\.com/),
-    );
-    expect(screen.getByRole("link", { name: /IMDb/ })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^https:\/\/www\.imdb\.com/),
-    );
+    // Scores must be comparable before and after opening the dossier.
+    const verifyRatings = (panel: typeof feature) => {
+      const links = within(panel.getByRole("region", { name: "评分与链接" }));
+      const douban = links.getByRole("link", { name: /豆瓣/ });
+      expect(douban).toHaveAttribute("href", `https://movie.douban.com/subject/${work.dbId}/`);
+      expect(douban).toHaveTextContent(work.dbScore!.toFixed(1));
+      const imdb = links.getByRole("link", { name: /IMDb/ });
+      expect(imdb).toHaveAttribute("href", `https://www.imdb.com/title/${work.imdbId}/`);
+      expect(imdb).toHaveTextContent(work.imdbScore!.toFixed(1));
+      expect(links.getByRole("link", { name: /番组计划/ })).toHaveTextContent(work.score!.toFixed(1));
+      expect(links.getByRole("link", { name: /AniList/ })).toHaveTextContent((work.alScore! / 10).toFixed(1));
+      expect(links.getByRole("link", { name: "MAL" })).toHaveAttribute(
+        "href", `https://myanimelist.net/anime/${work.malId}`,
+      );
+      expect(links.getByRole("link", { name: "TMDB" })).toHaveAttribute(
+        "href", `https://www.themoviedb.org/${work.tmdb}`,
+      );
+    };
+    verifyRatings(feature);
+    fireEvent.click(feature.getByRole("button", { name: "作品详情" }));
+    verifyRatings(within(screen.getByRole("dialog", { name: work.zh })));
     const heroPosterBtn = screen.getByRole("button", { name: /放大查看《铁臂阿童木》高清海报/ });
     expect(heroPosterBtn).toBeInTheDocument();
     fireEvent.click(heroPosterBtn);

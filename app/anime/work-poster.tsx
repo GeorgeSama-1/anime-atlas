@@ -21,10 +21,13 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
   const derivedBgmSrc = work.bgmId
     ? `https://api.bgm.tv/v0/subjects/${work.bgmId}/image?type=${size === "hero" ? "large" : "common"}`
     : undefined;
-  const sources = size === "hero"
-    ? [work.posterLarge, work.poster, derivedBgmSrc]
-    : [work.poster, work.posterLarge, derivedBgmSrc];
+  // The header is at most 224 CSS pixels wide. Reuse the timeline cover here
+  // and reserve the full-resolution image for the poster lightbox.
+  const sources = [work.poster, work.posterLarge, derivedBgmSrc];
   const src = sources.find(url => url && !failed.includes(url));
+  const isHeader = size === "feature" || size === "hero";
+  const [loadedSrc, setLoadedSrc] = useState<string>();
+  const pending = isHeader && src !== loadedSrc;
   const displayYear = year ?? Number((work.premiere ?? "1963").slice(0, 4)) ?? 1963;
   const era = getAnimeEra(Number.isFinite(displayYear) ? displayYear : 1963);
   const title = work[locale];
@@ -38,6 +41,21 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
           ? s.posterGalleryItem
           : s.posterThumb;
 
+  const plate = !src || pending ? (
+    <span
+      className={s.posterPlate}
+      style={{ borderColor: era.bandColor, color: era.bandColor }}
+      aria-hidden={src ? true : undefined}
+      aria-label={src ? undefined : title}
+    >
+      <span className={s.posterPlateSeal} style={{ background: era.bandColor }}>
+        {getEraSeal(era, locale)}
+      </span>
+      <span className={s.posterPlateYear}>{displayYear}</span>
+      {size !== "thumb" && <span className={s.posterPlateTitle}>{title}</span>}
+    </span>
+  ) : null;
+
   const inner = src ? (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -48,27 +66,17 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
         referrerPolicy="no-referrer"
         loading={size === "thumb" || size === "gallery" ? "lazy" : "eager"}
         decoding="async"
+        onLoad={isHeader ? () => setLoadedSrc(src) : undefined}
         onError={() => setFailed(prev => [...prev, src])}
       />
+      {plate}
       {size === "hero" && onClick && (
         <span className={s.posterZoomPill} aria-hidden="true">
           <Maximize2 size={12} />
         </span>
       )}
     </>
-  ) : (
-    <span
-      className={s.posterPlate}
-      style={{ borderColor: era.bandColor, color: era.bandColor }}
-      aria-label={title}
-    >
-      <span className={s.posterPlateSeal} style={{ background: era.bandColor }}>
-        {getEraSeal(era, locale)}
-      </span>
-      <span className={s.posterPlateYear}>{displayYear}</span>
-      {size !== "thumb" && <span className={s.posterPlateTitle}>{title}</span>}
-    </span>
-  );
+  ) : plate;
 
   if (onClick) {
     const button = (
@@ -89,13 +97,14 @@ export function WorkPoster({ work, locale, year, size, onClick }: Props) {
         {inner}
       </button>
     );
-    if (size !== "feature" || !src) return button;
-    // Share the current cover (including fallbacks) without sampling cross-origin pixels.
+    if (!isHeader) return button;
     return (
       <>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={s.featureTint} src={src} alt="" referrerPolicy="no-referrer" decoding="async" />
         {button}
+        {src && !pending && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className={s.featureTint} src={src} alt="" referrerPolicy="no-referrer" decoding="async" />
+        )}
       </>
     );
   }
