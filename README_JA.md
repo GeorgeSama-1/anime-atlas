@@ -243,11 +243,11 @@ anime-atlas/
 | :--- | :--- | :--- |
 | ソースコード・UI | 本プロジェクト | [MIT License](./LICENSE) |
 | アニメ・漫画メタデータ | [Bangumi (`bgm.tv`)](https://bgm.tv/) / `bangumi/Archive`・[bangumi-data](https://github.com/bangumi-data/bangumi-data)・[AniList](https://anilist.co/)・[Wikidata](https://www.wikidata.org/) より整理・突合 | 各コミュニティの利用規約に従います。ポスター画像は実行時に上流公開 API から動的に読み込み、リポジトリには同梱しません |
-| 聖地の実景写真 | [Wikimedia Commons](https://commons.wikimedia.org/) | [同梱した実景写真19枚の撮影者とライセンス](public/assets/anime/city-walks/CREDITS.md) |
+| 聖地の実景写真 | [Wikimedia Commons](https://commons.wikimedia.org/) | `place-photos.json` 全 709 枚に `credit`・`license` を明記；[同梱した実景写真19枚の撮影者とライセンス](public/assets/anime/city-walks/CREDITS.md) |
 | 地図・街区タイル | [国土地理院 (GSI)](https://maps.gsi.go.jp/development/ichiran.html)・Natural Earth・OpenStreetMap を参照 | 歴史上の領土・行政区分表示は学習用の概略オーバーレイです |
 
 - **聖地巡礼マナーのお願い**：非公開（`public: false`）と明記された稼働中のアニメ制作スタジオや私有地は、歴史・地理的文脈の記録として収録しています。地域住民や現場のスタッフの方々への配慮を忘れず、立ち入り禁止区域へ侵入しないでください。
 - **インスピレーション**：和紙地図の意匠、歴史特集、人物軌跡、地図クイズのインタラクション設計は [江山时序 (jiangshan-map)](https://github.com/DeanChensj/jiangshan-map) から大きな着想を得ています。
-- **コントリビュート**：編年データの修正・追加、中/日/英の翻訳ブラッシュアップ、聖地座標・アクセス情報の改善など、Issue や Pull Request を歓迎します。
+- **コントリビュート・データ検証**：データ形式や写真クレジット規約は [CONTRIBUTING.md](./CONTRIBUTING.md) をご覧ください。PR 前に `npm run validate:data` で検証できます（週次チェック用のワークフローテンプレートは `docs/workflows/data-quality.yml` に同梱しています）。
 
 Copyright © 2026 George Hu. ソースコードは [MIT License](./LICENSE) で公開しています。

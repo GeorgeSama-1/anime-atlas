@@ -1,0 +1,31 @@
+name: Data Quality Audit
+
+on:
+  schedule:
+    # Weekly Monday 03:00 UTC
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/anime/*.json"
+      - "public/data/*.json"
+      - "scripts/validate-data.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Run catalog & attribution integrity checks
+        run: node scripts/validate-data.mjs --check-links

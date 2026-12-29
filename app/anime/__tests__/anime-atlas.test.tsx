@@ -68,6 +68,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   window.localStorage.removeItem("anime-atlas-locale");
+  window.history.replaceState(null, "", "http://localhost:3000/");
 });
 
 describe("AnimeAtlas UI, trilingual data & historical geography", () => {
@@ -397,7 +398,7 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     expect(screen.queryByRole("button", { name: "关闭海报预览" })).not.toBeInTheDocument();
   });
 
-  it("switches to Pilgrimage, filters by region, renders rich place dossier, and navigates nearby sites", () => {
+  it("switches to Pilgrimage, filters by region, renders rich place dossier, and navigates nearby sites", async () => {
     render(<AnimeAtlas />);
 
     fireEvent.click(screen.getByRole("button", { name: "地图 · 圣地巡礼" }));
@@ -427,23 +428,18 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
     fireEvent.click(screen.getByRole("button", { name: "关闭实景大图" }));
     expect(screen.queryByRole("button", { name: "关闭实景大图" })).not.toBeInTheDocument();
 
+    expect(await screen.findByText("实景考据")).toBeInTheDocument();
     expect(screen.getByText("交通方式")).toBeInTheDocument();
     expect(screen.getByText("建议时长")).toBeInTheDocument();
     expect(screen.getByText("最佳季节")).toBeInTheDocument();
-    expect(screen.getByText("实景考据")).toBeInTheDocument();
     expect(screen.getByText("打卡机位")).toBeInTheDocument();
     expect(screen.getByText("风物与贴士")).toBeInTheDocument();
     expect(screen.getByText("所属巡礼路线")).toBeInTheDocument();
-    expect(screen.getByText("周边顺游")).toBeInTheDocument();
+    // Remote Lake Toya has no other sites within 3km, so nearby section is hidden cleanly (Issue #1)
+    expect(screen.queryByText(/附近圣地/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "复制坐标" })).toBeInTheDocument();
 
-    // Click a nearby pilgrimage site card (周边顺游) and verify smooth transition
-    const nearbyCards = screen.getAllByRole("button", { name: /公里/ });
-    expect(nearbyCards.length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(nearbyCards[0]);
-    expect(screen.getByText("实景考据")).toBeInTheDocument();
-
-    // Close drawer and verify Uji walk stops via route chip
+    // Close drawer and verify Uji walk stops via route chip + 3km nearby sites
     fireEvent.click(screen.getByRole("button", { name: "关闭档案" }));
     fireEvent.click(screen.getByRole("button", { name: /宇治川步行线/ }));
     expect(screen.getByText("宇治川路线 · 4 站")).toBeInTheDocument();
@@ -451,9 +447,18 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "下一站" }));
     expect(screen.getByRole("heading", { name: "宇治桥" })).toBeInTheDocument();
+
+    // Open Place details for Uji Bridge and verify 3km nearby pilgrimage cards
+    fireEvent.click(screen.getAllByRole("button", { name: "地点详情" })[0]);
+    const nearbyRegion = await screen.findByRole("region", { name: /附近圣地/ });
+    const nearbyCards = within(nearbyRegion).getAllByRole("button");
+    expect(nearbyCards.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(nearbyCards[0]);
+    expect(await screen.findByText("实景考据")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "关闭档案" }));
   });
 
-  it("supports kind filters (stage/creation/culture), public-only toggle, 30-route categories, and production dossiers", () => {
+  it("supports kind filters (stage/creation/culture), public-only toggle, 30-route categories, and production dossiers", async () => {
     render(<AnimeAtlas />);
 
     fireEvent.click(screen.getByRole("button", { name: "地图 · 圣地巡礼" }));
@@ -470,7 +475,7 @@ describe("AnimeAtlas UI, trilingual data & historical geography", () => {
 
     // Open regional studio dossier and verify production & history sections
     fireEvent.click(screen.getByRole("button", { name: /旭制作.*外景/ }));
-    expect(screen.getByText("创作与制作档案")).toBeInTheDocument();
+    expect(await screen.findByText("创作与制作档案")).toBeInTheDocument();
     expect(screen.getByText("非公开 · 仅外部观察")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "关闭档案" }));
 

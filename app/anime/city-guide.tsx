@@ -8,10 +8,12 @@ import {
   Check,
   ChevronRight,
   Clock,
+  ExternalLink,
   Film,
   Footprints,
   MapPin,
   Mountain,
+  Navigation,
   TrainFront,
   X,
 } from "lucide-react";
@@ -28,6 +30,8 @@ import {
   type TrailTransportMode,
   type TrailWork,
 } from "./city-trails";
+import { litePlaces } from "./atlas-client-data";
+import { buildRouteGoogleMapsAction } from "./route-planner";
 import { getCommonsFileUrl, getPlacePhotos } from "./place-photos";
 import type { AtlasLocale } from "./era-meta";
 import { hasSceneComparison } from "./scene-comparisons";
@@ -72,6 +76,8 @@ function ScenePhoto({ placeId, locale }: { placeId: string; locale: AtlasLocale 
         className={g.photo}
         src={photo.url}
         alt={photo[locale]}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
       />
@@ -136,6 +142,16 @@ export function CityGuide({ locale, initial, onClose, onStart }: Props) {
   }, []);
 
   const transitAndDriveMinutes = activePlan.transitMinutes + activePlan.driveMinutes;
+  const routeStops = useMemo(() => {
+    const byId = new Map(litePlaces.map((p) => [p.id, p]));
+    return activePlan.visits
+      .map((v) => byId.get(v.id))
+      .filter((p): p is (typeof litePlaces)[number] => Boolean(p));
+  }, [activePlan.visits]);
+  const googleMapsAction = useMemo(
+    () => buildRouteGoogleMapsAction(trail, routeStops, trail),
+    [trail, routeStops],
+  );
 
   return (
     <dialog
@@ -462,6 +478,18 @@ export function CityGuide({ locale, initial, onClose, onStart }: Props) {
           </div>
         </div>
         <footer className={g.footer}>
+          <a
+            className={g.partial}
+            href={googleMapsAction.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Navigation size={14} />
+            {googleMapsAction.multiStop
+              ? t("Google Maps 全程导航", "Googleマップで全経路を開く", "Open full route in Google Maps")
+              : t("Google Maps 路线导航", "Googleマップで経路を開く", "Open in Google Maps")}
+            <ExternalLink size={12} />
+          </a>
           {safeStop > 0 && (
             <button
               className={g.partial}

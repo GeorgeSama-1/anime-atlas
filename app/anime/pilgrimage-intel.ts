@@ -614,7 +614,19 @@ export const PILGRIMAGE_INTEL_LIST: PilgrimageIntel[] = [
   },
   {
     placeId: "hida-furukawa-station",
-    summaryTags: [t("列车班次少", "本数少なめ", "Infrequent rail"), t("冬季防滑", "冬季積雪注意", "Winter snow")],
+    summaryTags: [t("列车班次少", "本数少なめ", "Infrequent rail"), t("古街食堂", "味処・五平餅", "Local dining")],
+    nearbySpots: [
+      {
+        kind: "restaurant",
+        name: t("味处古川（《你的名字。》五平饼原型）", "味処古川（『君の名は。』五平餅の舞台）", "Ajidokoro Furukawa (Gohei-mochi shop)"),
+        note: t(
+          "剧中泷、司与奥寺前辈在飞驒古川品尝五平饼的经典食事处，距飞驒古川站步行约 5 分钟。",
+          "瀧たちが五平餅を食べた『君の名は。』定番の食事処。飛騨古川駅から徒歩約5分。",
+          "The real-world restaurant where Taki and friends eat gohei-mochi in Hida-Furukawa (~5 min walk from the station).",
+        ),
+        hours: t("营业与定休随季节调整，出发前请核实", "営業時間・定休日は季節変動あり、訪問前に要確認", "Hours & holidays vary by season; verify before visiting"),
+      },
+    ],
     alerts: [
       {
         category: "transit",
@@ -625,6 +637,86 @@ export const PILGRIMAGE_INTEL_LIST: PilgrimageIntel[] = [
           "列車間隔が1時間以上空く時間帯もあります。跨線橋から停車中の列車を撮る場合は時刻表を事前にチェック。",
           "Trains can be 1+ hour apart; check arrival times in advance both to frame a parked train and to catch your return.",
         ),
+      },
+    ],
+    updatedAt: "2026-12",
+  },
+  {
+    placeId: "takayama-cafe-bagpipe",
+    summaryTags: [t("原作原型喫茶", "モデル喫茶店", "Anime café"), t("请查定休", "定休日確認", "Check hours")],
+    nearbySpots: [
+      {
+        kind: "cafe",
+        name: t("珈琲専門店 バグパイプ（Cafe Bagpipe）", "珈琲専門店 バグパイプ", "Cafe Bagpipe"),
+        note: t(
+          "《冰菓》第 10 话折木与入须学姐密谈的「Pineapple Sand」原型咖啡店，店门口与招牌保留古典西洋风。",
+          "『氷菓』第10話「パイナップルサンド」のモデル喫茶店。宮川・古い町並み散策の休憩に最適。",
+          "Real-world model for the café 'Pineapple Sand' in Hyouka Episode 10—an ideal rest stop along the Sanmachi walk.",
+        ),
+        hours: t("请以门店当日营业与定休公告为准", "営業時間・定休日は店舗最新情報をご確認ください", "Verify live opening hours and weekly closing day"),
+      },
+    ],
+    updatedAt: "2026-12",
+  },
+  {
+    placeId: "ogaki-shin-ohashi",
+    summaryTags: [t("水馒头老铺", "水まんじゅう", "Mizu-manju"), t("季节限定", "春夏名物", "Seasonal treat")],
+    nearbySpots: [
+      {
+        kind: "shop",
+        name: t("大垣站前・水门川老字号水馒头（金蝶园总本家等）", "大垣駅前・水門川沿いの水まんじゅう老舗（金蝶園総本家ほか）", "Ogaki Mizu-Manju Confectioneries (Kinchoen & riverside stalls)"),
+        note: t(
+          "大垣作为「水都」的代表和果子，常在春末至初秋（约 4–9 月）于井水中冰镇贩售，步行路线顺路可歇脚。",
+          "水の都・大垣の名物和菓子。例年4〜9月頃に地下水で冷やした水まんじゅうを味わえる散策休憩スポット。",
+          "Signature Ogaki spring-to-early-autumn water sweets chilled in groundwater—right along the Suimon River walk.",
+        ),
+        hours: t("季节限定供应期与营业时间请查各店公告", "販売期間・営業時間は各店公式情報をご確認ください", "Seasonal availability—check shop hours before visiting"),
+      },
+    ],
+    updatedAt: "2026-12",
+  },
+  {
+    placeId: "shimokitazawa-shelter",
+    summaryTags: [t("礼仪提醒", "入出待ち禁止", "Venue etiquette"), t("咖喱与喫茶", "カレー・喫茶街", "Cafés & curry")],
+    hasHighAlert: true,
+    nearbySpots: [
+      {
+        kind: "cafe",
+        name: t("下北泽茶泽通・一番街咖啡与汤咖喱街区", "下北沢 一番街・茶沢通りの喫茶・カレー街", "Shimokitazawa Ichibangai cafés & curry district"),
+        note: t(
+          "演出现场入口窄小且紧邻商铺，拍照请速拍即离，歇脚可移步一番街或下北泽南口商店街的咖啡馆与咖喱店。",
+          "ライブハウス入口付近は狭いため滞留厳禁。休憩は一番街や南口商店街の喫茶・カレー店へ移動が安心。",
+          "Keep the narrow venue stairway completely clear; take breaks at the many cafés and curry spots along Ichibangai nearby.",
+        ),
+      },
+    ],
+    alerts: [
+      {
+        category: "etiquette",
+        level: "high",
+        title: t("严禁在 SHELTER 楼梯口滞留、堵塞出入口或打扰演出", "SHELTER 階段付近の滞留・通行妨害・無断立入厳禁", "Never loiter at the SHELTER stairway"),
+        body: t(
+          "SHELTER 为现役独立演出厅，官方已多次呼吁巡礼者勿在入口楼梯长时间停留或入场前喧哗。",
+          "現役ライブハウスのため、入口階段での長時間の撮影や滞留は控えてください。",
+          "SHELTER is an active live house; keep photos brief from the public street and never block staff or attendees.",
+        ),
+      },
+    ],
+    updatedAt: "2026-12",
+  },
+  {
+    placeId: "oarai-magarimatsu",
+    summaryTags: [t("商店街立牌", "商店街パネル", "Shop standees"), t("海鲜/炸猪排", "海鮮・商店街グルメ", "Local eateries")],
+    nearbySpots: [
+      {
+        kind: "restaurant",
+        name: t("大洗曲松商店街与海鲜市场周边餐馆", "大洗曲がり松商店街・海鮮市場周辺グルメ", "Oarai Magarimatsu & Seafood Market eateries"),
+        note: t(
+          "《少女与战车》联动氛围最浓的商店街，沿线多家老店摆放角色立牌并提供炸猪排、鮟鱇鱼锅（冬季）及海鲜丼。",
+          "『ガールズ＆パンツァー』キャラパネルが並ぶ商店街。とんかつ・あんこう鍋（冬季）・海鮮丼など巡礼グルメが充実。",
+          "Character-standee shopping street famed for tonkatsu, seafood bowls, and winter anglerfish hotpot.",
+        ),
+        hours: t("周三部分商户定休较多，建议提前核实", "水曜定休の店舗が多めのため事前確認推奨", "Several local shops close on Wednesdays—check ahead"),
       },
     ],
     updatedAt: "2026-12",

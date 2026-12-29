@@ -197,6 +197,8 @@ export function AnimeAtlasMap({
   } | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   const [pauseTiles, setPauseTiles] = useState(false);
+  const [tilesSettled, setTilesSettled] = useState(true);
+  const tileSettleTimerRef = useRef<number | null>(null);
   const [burst, setBurst] = useState<FxBurst | null>(null);
   const [flight, setFlight] = useState<FxFlight | null>(null);
   const [stampBanner, setStampBanner] = useState<{
@@ -224,7 +226,23 @@ export function AnimeAtlasMap({
 
   useEffect(() => {
     viewRef.current = view;
-  }, [view]);
+    if (view.zoom < 8) return;
+    if (tileSettleTimerRef.current !== null) {
+      window.clearTimeout(tileSettleTimerRef.current);
+    }
+    if (isMoving) {
+      tileSettleTimerRef.current = window.setTimeout(() => {
+        setTilesSettled(true);
+        tileSettleTimerRef.current = null;
+      }, 150);
+    }
+    return () => {
+      if (tileSettleTimerRef.current !== null) {
+        window.clearTimeout(tileSettleTimerRef.current);
+        tileSettleTimerRef.current = null;
+      }
+    };
+  }, [view, isMoving]);
 
   const stopCameraAnim = useCallback(() => {
     if (animRafRef.current !== null) {
@@ -460,19 +478,22 @@ export function AnimeAtlasMap({
   const tiles: React.ReactNode[] = [];
   const addTiles = (tileZoom: number, localOnly = false) => {
     const span = 360 / 2 ** tileZoom;
-    for (
-      let x = Math.floor((left + 180) / span);
-      x <= Math.floor((left + size.width / scale + 180) / span);
-      x++
-    ) {
-      for (
-        let y = Math.floor((top + 180) / span);
-        y <= Math.floor((top + size.height / scale + 180) / span);
-        y++
-      ) {
+    const minX = Math.floor((left + 180) / span);
+    const maxX = Math.floor((left + size.width / scale + 180) / span);
+    const minY = Math.floor((top + 180) / span);
+    const maxY = Math.floor((top + size.height / scale + 180) / span);
+    // Guard against huge remote tile bursts on extreme aspect ratios
+    const remoteLimit = 48;
+    let remoteCount = 0;
+    for (let x = minX; x <= maxX; x++) {
+      for (let y = minY; y <= maxY; y++) {
         const key = `${x}-${y}`;
         const local = tileZoom === 15 && cached.has(key);
         if (localOnly && !local) continue;
+        if (!local) {
+          if (!tilesSettled || isMoving || remoteCount >= remoteLimit) continue;
+          remoteCount += 1;
+        }
         tiles.push(
           <image
             key={`${tileZoom}/${key}`}
@@ -493,7 +514,7 @@ export function AnimeAtlasMap({
   };
   if (view.zoom >= 8 && !pauseTiles) {
     if (inUji && detailZoom > 15) addTiles(15, true);
-    addTiles(detailZoom);
+    addTiles(detailZoom, isMoving || !tilesSettled);
   }
 
   const visible = useMemo(

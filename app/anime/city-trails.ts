@@ -1,5 +1,6 @@
 import type { AtlasLocale } from "./era-meta";
-import { places, ujiWalk, type PilgrimageRoute, type RouteStopNote } from "./place-data";
+import { ujiWalk, type PilgrimageRoute, type RouteStopNote } from "./place-meta";
+import { litePlaces as places } from "./atlas-client-data";
 import paths from "./city-paths.json";
 
 type Point = [number, number];

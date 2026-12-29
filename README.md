@@ -244,11 +244,11 @@ The **source code** of this repository is released under the [MIT License](./LIC
 | :--- | :--- | :--- |
 | Source code & UI | This project | [MIT License](./LICENSE) |
 | Anime & manga metadata | Compiled & cross-referenced from [Bangumi (`bgm.tv`)](https://bgm.tv/) / `bangumi/Archive`, [bangumi-data](https://github.com/bangumi-data/bangumi-data), [AniList](https://anilist.co/), and [Wikidata](https://www.wikidata.org/) | Subject to upstream community licenses; work posters load dynamically at runtime |
-| Location photographs | [Wikimedia Commons](https://commons.wikimedia.org/) | [Photo credits and licenses for the 19 images included with these walks](public/assets/anime/city-walks/CREDITS.md) |
+| Location photographs | [Wikimedia Commons](https://commons.wikimedia.org/) | All 709 entries in `place-photos.json` carry explicit `credit` & `license` metadata; [19 bundled city-walk photos](public/assets/anime/city-walks/CREDITS.md) |
 | Map & street tiles | [Geospatial Information Authority of Japan (国土地理院 / GSI)](https://maps.gsi.go.jp/development/ichiran.html), Natural Earth & OpenStreetMap reference | Historical territorial phases are schematic educational overlays |
 
 - **Respectful Pilgrimage Note**: Active production studios and private sites marked as non-public (`public: false`) are documented strictly for historical and geographic context. Please respect local residents and do not intrude on private workspaces.
 - **Inspiration**: The parchment-atlas cartography, thematic story chronicles, creator trajectory arcs, and geo-quiz UX draw inspiration from [jiangshan-map (江山时序)](https://github.com/DeanChensj/jiangshan-map).
-- **Contributing**: Issues and Pull Requests are warmly welcome—especially for historical milestone corrections, trilingual translations (`zh`/`ja`/`en`), pilgrimage coordinate & transit refinements, and performance optimizations.
+- **Contributing & Data Quality**: See [CONTRIBUTING.md](./CONTRIBUTING.md) for JSON schemas, photo attribution rules, and running `npm run validate:data` (plus a ready-to-enable weekly check workflow in `docs/workflows/data-quality.yml`). Issues and Pull Requests are warmly welcome!
 
 Copyright © 2026 George Hu. Source code licensed under the [MIT License](./LICENSE).

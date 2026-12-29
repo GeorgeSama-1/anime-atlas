@@ -244,11 +244,11 @@ anime-atlas/
 | :--- | :--- | :--- |
 | 源代码与界面 | 本项目原创 | [MIT License](./LICENSE) |
 | 动画与漫画元数据 | 整理并交叉核对于 [Bangumi (`bgm.tv`)](https://bgm.tv/) / `bangumi/Archive`、[bangumi-data](https://github.com/bangumi-data/bangumi-data)、[AniList](https://anilist.co/) 与 [Wikidata](https://www.wikidata.org/) | 遵循原社区数据条款；作品海报于运行时从上游公开接口动态加载，不在仓库内再分发 |
-| 圣地实景照片 | [Wikimedia Commons](https://commons.wikimedia.org/) | [19 张随项目提供的巡礼实景照署名与许可](public/assets/anime/city-walks/CREDITS.md) |
+| 圣地实景照片 | [Wikimedia Commons](https://commons.wikimedia.org/) | `place-photos.json` 全量 709 张实景照均附 `credit` 与 `license` 署名；[19 张随项目提供的巡礼实景照署名与许可](public/assets/anime/city-walks/CREDITS.md) |
 | 地图与街区瓦片 | 参考 [日本国土地理院 (GSI)](https://maps.gsi.go.jp/development/ichiran.html)、Natural Earth 与 OpenStreetMap | 历史版图分期为教学与叙事示意性叠加 |
 
 - **文明巡礼提醒**：标记为非公开（`public: false`）的在营动画制作工作室与私人场所仅作历史与地理脉络记录，请尊重当地居民与创作者，切勿擅自闯入非开放办公区域。
 - **灵感致谢**：宣纸舆图视觉语言、大事件全脉络、大师行迹与舆图小试交互深受开源项目 [江山时序 (jiangshan-map)](https://github.com/DeanChensj/jiangshan-map) 启发。
-- **参与贡献**：非常欢迎提交 Issue 与 PR——尤其是补充或校对历史编年事件、完善中/日/英三语翻译、精修圣地坐标与交通贴士，或优化性能与移动端交互体验。
+- **参与贡献与数据校验**：欢迎查阅 [CONTRIBUTING.md](./CONTRIBUTING.md) 了解地点/照片 JSON 规范，并在提交 PR 前运行 `npm run validate:data`（仓库同时提供 `docs/workflows/data-quality.yml` 定时巡检工作流模板，可按需启用每周自动校验）。
 
 Copyright © 2026 George Hu。源代码采用 [MIT License](./LICENSE) 开源。

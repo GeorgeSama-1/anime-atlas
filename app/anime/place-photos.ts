@@ -5,6 +5,7 @@ export type PlacePhoto = {
   url: string;
   file: string;
   credit?: string;
+  license?: string;
   zh: string;
   ja: string;
   en: string;

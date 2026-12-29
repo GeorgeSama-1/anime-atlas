@@ -1,0 +1,38 @@
+name: Add or Fix Pilgrimage Location
+description: Submit a new verified anime location, coordinate correction, or photo attribution fix.
+title: "[Location] "
+labels: ["data", "pilgrimage"]
+body:
+  - type: input
+    id: place-id
+    attributes:
+      label: Location Name / ID
+      placeholder: e.g. Uji Bridge (uji-bridge)
+    validations:
+      required: true
+  - type: input
+    id: work
+    attributes:
+      label: Related Anime Title(s)
+      placeholder: e.g. Sound! Euphonium (響け！ユーフォニアム)
+    validations:
+      required: true
+  - type: input
+    id: coords
+    attributes:
+      label: Coordinates (lat, lon or Google Maps link)
+      placeholder: e.g. 34.892951, 135.806245
+  - type: textarea
+    id: details
+    attributes:
+      label: Details / Corrections (access, scene notes, etiquette, or nearby cafés)
+      placeholder: Describe what should be added or corrected.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Authoritative Source / Wikimedia Photo Link
+      placeholder: https://...
+    validations:
+      required: true

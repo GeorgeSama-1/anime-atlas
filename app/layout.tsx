@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { getAtlasSiteBaseUrl } from "./anime/work-seo";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -8,6 +9,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getAtlasSiteBaseUrl()),
   title: {
     default: "动漫志 · Anime Atlas",
     template: "%s · Anime Atlas",

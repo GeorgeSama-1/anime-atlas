@@ -40,6 +40,48 @@ const MANAGED_KEYS = [
   "passport",
 ] as const;
 
+export type RawSearchParams = Record<string, string | string[] | undefined>;
+
+export function normalizeUrlLocale(
+  raw: string | string[] | null | undefined,
+): AtlasLocale | undefined {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!value) return undefined;
+  const lower = value.trim().toLowerCase();
+  if (lower === "zh" || lower.startsWith("zh-")) return "zh";
+  if (lower === "ja" || lower.startsWith("ja-")) return "ja";
+  if (lower === "en" || lower.startsWith("en-")) return "en";
+  return undefined;
+}
+
+export function parseAtlasSearchParams(raw?: RawSearchParams): ParsedAtlasUrl {
+  if (!raw) return {};
+  const params = new URLSearchParams();
+  for (const [key, val] of Object.entries(raw)) {
+    const first = Array.isArray(val) ? val[0] : val;
+    if (typeof first === "string" && first.length > 0) {
+      params.set(key, first);
+    }
+  }
+  return parseAtlasUrl(params.toString());
+}
+
+export function resolveInitialModeFromUrl(
+  parsed?: ParsedAtlasUrl,
+): "history" | "pilgrimage" | "catalog" {
+  if (!parsed) return "history";
+  if (parsed.catalog) return "catalog";
+  if (
+    parsed.mode === "pilgrimage" ||
+    Boolean(parsed.place) ||
+    Boolean(parsed.route) ||
+    Boolean(parsed.trip && parsed.trip.length > 0)
+  ) {
+    return "pilgrimage";
+  }
+  return "history";
+}
+
 export function parseAtlasUrl(search: string): ParsedAtlasUrl {
   const params = new URLSearchParams(search.startsWith("?") ? search : `?${search}`);
   const out: ParsedAtlasUrl = {};

@@ -25,6 +25,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "build:lite": "node scripts/build-atlas-lite.mjs",
+    "validate:data": "node scripts/validate-data.mjs",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
