@@ -34,18 +34,23 @@ const initScript = `
     } else {
       document.documentElement.classList.remove('dark');
     }
+    var p = window.location.pathname || '';
+    var segs = p.split('/');
+    var pathLang = (segs[1] === 'anime' && (segs[2] === 'zh' || segs[2] === 'ja' || segs[2] === 'en')) ? segs[2] : null;
     var params = new URLSearchParams(window.location.search);
     var qLang = params.get('lang');
     var saved = localStorage.getItem('anime-atlas-locale');
-    var lang = (qLang === 'zh' || qLang === 'ja' || qLang === 'en')
-      ? qLang
-      : (saved === 'zh' || saved === 'ja' || saved === 'en')
-        ? saved
-        : ((navigator.language || '').toLowerCase().indexOf('ja') === 0
-            ? 'ja'
-            : (navigator.language || '').toLowerCase().indexOf('zh') === 0
-              ? 'zh'
-              : 'en');
+    var lang = pathLang
+      ? pathLang
+      : (qLang === 'zh' || qLang === 'ja' || qLang === 'en')
+        ? qLang
+        : (saved === 'zh' || saved === 'ja' || saved === 'en')
+          ? saved
+          : ((navigator.language || '').toLowerCase().indexOf('ja') === 0
+              ? 'ja'
+              : (navigator.language || '').toLowerCase().indexOf('zh') === 0
+                ? 'zh'
+                : 'en');
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
   } catch (e) {}
 })();

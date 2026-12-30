@@ -115,7 +115,7 @@ import { getCommonsFileUrl, getPlacePhotos, type PlacePhoto } from "./place-phot
 import {
   persistDeepLinkLocaleIfUnset,
   readAtlasLocaleSnapshot,
-  readUrlAtlasLocale,
+  readExplicitUrlAtlasLocale,
   subscribeAtlasLocale,
   writeAtlasLocale,
 } from "./locale-sync";
@@ -433,7 +433,7 @@ export function AnimeAtlas({
     () => "light" as const,
   );
   useEffect(() => {
-    const deepLang = readUrlAtlasLocale() ?? initialLocale;
+    const deepLang = readExplicitUrlAtlasLocale() ?? initialLocale;
     if (deepLang) {
       persistDeepLinkLocaleIfUnset(deepLang);
     }
@@ -3079,7 +3079,7 @@ export function AnimeAtlas({
                       const url =
                         typeof window !== "undefined"
                           ? buildAtlasShareUrl(window.location.href, { year: active.year }, locale)
-                          : `https://geohu.com/anime?year=${active.year}&lang=${locale}`;
+                          : `https://geohu.com/anime/${locale}?year=${active.year}`;
                       setShareCardTarget({
                         kind: "year",
                         year: active.year,
@@ -5404,7 +5404,7 @@ export function AnimeAtlas({
                             { mode: "pilgrimage", place: currentPlace.id },
                             locale,
                           )
-                        : `https://geohu.com/anime?mode=pilgrimage&place=${currentPlace.id}&lang=${locale}`;
+                        : `https://geohu.com/anime/${locale}?mode=pilgrimage&place=${currentPlace.id}`;
                     const workTitles = currentPlace.workIds
                       .map((wid) => workById.get(wid)?.[locale])
                       .filter((v): v is string => Boolean(v));

@@ -8,10 +8,10 @@
 
 <p><strong>一幅可以拖动百年时间轴、查阅跨平台评分、打卡 47 都道府县圣地并导出 GPX/KML 行程的日本动漫编年史与圣地巡礼交互图鉴（1917—2026）</strong></p>
 
-<p><a href="https://geohu.com/anime?lang=zh"><strong>立即在线体验（中文界面）→ geohu.com/anime</strong></a></p>
+<p><a href="https://geohu.com/anime/zh"><strong>立即在线体验（中文界面）→ geohu.com/anime/zh</strong></a></p>
 
 <p>
-  <a href="https://geohu.com/anime?lang=zh"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="在线体验" /></a>
+  <a href="https://geohu.com/anime/zh"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="在线体验" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="MIT 协议" /></a>
   <img src="https://img.shields.io/badge/Next.js-16-111111" alt="Next.js 16" />
   <img src="https://img.shields.io/badge/React-19-149eca" alt="React 19" />
@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 | 镰仓 | 灌篮高手 | `kamakura-slumdunk-coastal` |
 | 藤泽与江之岛 | 青春猪头少年 | `aobuta-fujisawa-short`, `aobuta-enoshima-halfday` |
 
-从须贺神社阶梯打开四谷短线 · `/anime?lang=zh&mode=pilgrimage&route=tokyo-yotsuya-short&place=shinjuku`
+从须贺神社阶梯打开四谷短线 · `/anime/zh?mode=pilgrimage&route=tokyo-yotsuya-short&place=shinjuku`
 
 手机上可将详情展开到半屏或全屏。点 **导航下一站** 即可在 Google 地图里查看走法。预算不含抵达起点和从终点返程的时间，出发前请确认开放时间、班次和现场通行情况。
 
@@ -74,10 +74,10 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **「历史上的今天」与「同期在映」**：展开编年史侧栏顶部的**历史上的今天**速览条，一键直达当日首播的经典作品；点击**同期在映**即可查看该年份同时放送的全部动画。
 - **时间轴缩放、制作社筛选与语音朗读**：拖动时间轴两端手柄聚焦任意年代区间；点击任意制作公司（如虫制作、东映动画、京都动画、吉卜力）快速筛选全系作品；支持浏览器语音朗读、浅色宣纸 / `.dark` 夜间墨色双主题与可开关季节氛围粒子动效。
 
-> [点击直达：1963 昭和三十八年 · 《铁臂阿童木》与虫制作 →](https://geohu.com/anime?year=1963&lang=zh) · [1995 平成七年 · 世纪末新浪潮 →](https://geohu.com/anime?year=1995&lang=zh)
+> [点击直达：1963 昭和三十八年 · 《铁臂阿童木》与虫制作 →](https://geohu.com/anime/zh?year=1963) · [1995 平成七年 · 世纪末新浪潮 →](https://geohu.com/anime/zh?year=1995)
 
 <p>
-  <a href="https://geohu.com/anime?lang=zh">
+  <a href="https://geohu.com/anime/zh">
     <img src="assets/preview-hero-zh.jpg" alt="动漫志实机界面：1917—2026 百年编年史、日本年号与历史地图、多平台评分与历史上的今天" width="100%" />
   </a>
 </p>
@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **详实地点档案与 708 张实景图集**：点击任意地标可查阅实景考据、制作与采风记录、交通方式、建议时长、最佳季节、编号打卡机位（直连地图）、周边顺游里程，以及全屏 **Wikimedia Commons** 实景图集灯箱（覆盖 187 处地点共 708 张实景照）。
 - **30 条城市步行、铁道广域与制作史专题路线**：含内置离线高清街区瓦片的**宇治川步行线（《吹响！上低音号》）**、**镰仓·湘南江之电青春海岸线**、**岐阜飞驒·白川乡·大垣线**、**东京新宿·下北泽光影与摇滚线**、**北海道北境线**与地方动画工作室纵贯线，全部支持导出 GPX / KML。
 
-> [点击直达：宇治川步行线（《吹响！上低音号》4 站实景街图）→](https://geohu.com/anime?mode=pilgrimage&route=uji&lang=zh) · [镰仓高校前 1 号平交道（《灌篮高手》）→](https://geohu.com/anime?mode=pilgrimage&place=kamakura-kokomae-crossing&lang=zh)
+> [点击直达：宇治川步行线（《吹响！上低音号》4 站实景街图）→](https://geohu.com/anime/zh?mode=pilgrimage&route=uji) · [镰仓高校前 1 号平交道（《灌篮高手》）→](https://geohu.com/anime/zh?mode=pilgrimage&place=kamakura-kokomae-crossing)
 
 ![圣地巡礼模式 · 宇治川步行线与街区实景导览](assets/preview-pilgrimage-uji.jpg)
 
@@ -98,7 +98,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **观影印章簿、Canvas 分享卡与 JSON 备份**：为作品盖上**「已看」**或**「想看」**印章，按百年九大时代统计观影覆盖率与最常看制作社；纯前端一键生成 `1200×675` **PNG 巡礼护照战绩分享卡**（自适应三语和浅/深主题），并支持本地 **JSON 备份导出与合并/覆盖导入**，全程零账号、零服务器。
 - **自定义巡礼行程单 + 地理最优排顺 + 离线导出**：把任意圣地加入**「我的行程」**，或一键克隆 30 条精选路线二次编辑；点击**「按距离优化顺序」**自动使用最近邻 + 2-opt 算法减少折返里程，可在主地图直接预览完整行程、复制 `?trip=...` 分享给同伴，并一键导出标准 **GPX 1.1（`.gpx`）**、**KML 2.2（`.kml`，可直接导入 Google My Maps / Organic Maps）** 与 **Google Maps 多点导航**。
 
-> [点击直达：打开巡礼护照（47 都道府县制霸）→](https://geohu.com/anime?passport=places&lang=zh) · [预览宇治自定义行程分享链接 →](https://geohu.com/anime?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&lang=zh)
+> [点击直达：打开巡礼护照（47 都道府县制霸）→](https://geohu.com/anime/zh?passport=places) · [预览宇治自定义行程分享链接 →](https://geohu.com/anime/zh?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri)
 
 ![巡礼护照 · 日本 47 都道府县制霸进度图与地区统计](assets/preview-passport.jpg)
 
@@ -108,7 +108,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **大师行迹（10 位创作者与工作室地理轨迹）**：沿时空追踪**宫崎骏、手塚治虫、庵野秀明、新海诚、京都动画、高畑勋、今敏、押井守、富野由悠季、细田守**的创作工作室与采风足迹。
 - **舆图小试（12 轮盲图定位测验）**：隐去地名标注，根据动漫圣地线索（箱根、宇治、飞驒古川、镰仓、屋久岛、秋叶原、仙台、带广、大洗、秩父、本栖湖、下北泽）在地图上落针，按球面 Haversine 距离实时计分并获授**「动漫太史令 · 圣地宗师」**等封号。
 
-> 点击直达：[1995 世纪末作者新浪潮 →](https://geohu.com/anime?story=1995-new-wave&lang=zh) · [宫崎骏创作行迹 →](https://geohu.com/anime?creator=miyazaki&lang=zh) · [京都动画巡礼史 →](https://geohu.com/anime?creator=kyoani&lang=zh)
+> 点击直达：[1995 世纪末作者新浪潮 →](https://geohu.com/anime/zh?story=1995-new-wave) · [宫崎骏创作行迹 →](https://geohu.com/anime/zh?creator=miyazaki) · [京都动画巡礼史 →](https://geohu.com/anime/zh?creator=kyoani)
 
 ### 5. 多维作品目录、百年产量趋势与跨平台口碑对比榜
 
@@ -116,7 +116,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **百年产量与题材趋势图（1917—2026）**：在「作品馆 → 筛选与排序」内展开 12 个年代交互柱状图，可配合**题材筛选**直观观察机甲、奇幻、日常、悬疑等流派百年兴衰，点击任意年代柱即时过滤列表。
 - **多平台共识榜 & 中外口碑温差榜**：支持**形式、题材、季度、原作类型、年代、已看/想看**组合筛选，内置**「多平台共识榜」**（三平台以上综合高分）、**「东亚口碑偏高」**（豆瓣/番组高于 IMDb）与**「海外口碑偏高」**（IMDb/AniList 高于东亚）一键榜单及行内评分对比徽章。
 
-> [点击直达：打开多维作品目录与跨平台榜单 →](https://geohu.com/anime?catalog=1&lang=zh)
+> [点击直达：打开多维作品目录与跨平台榜单 →](https://geohu.com/anime/zh?catalog=1)
 
 ![夜间墨色主题 · 作品目录多平台共识榜与百年产量趋势图](assets/preview-catalog-dark.jpg)
 
@@ -139,15 +139,15 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 
 点击顶栏**分享按钮**（或作品/地点/路线卡片中的分享按钮）即可一键复制当前视角的直达链接，也可直接拼接参数：
 
-- **特定年份或作品档案**：[`?year=1995&lang=zh`](https://geohu.com/anime?year=1995&lang=zh) · [`?work=atom&lang=zh`](https://geohu.com/anime?work=atom&lang=zh) · [`?work=ghibli-chihiro&lang=zh`](https://geohu.com/anime?work=ghibli-chihiro&lang=zh) · [`?work=yourname&lang=zh`](https://geohu.com/anime?work=yourname&lang=zh) · [`?work=frieren&lang=zh`](https://geohu.com/anime?work=frieren&lang=zh)
-- **圣地坐标与精选路线**：[`?mode=pilgrimage&place=uji-bridge&lang=zh`](https://geohu.com/anime?mode=pilgrimage&place=uji-bridge&lang=zh) · [`?mode=pilgrimage&place=akihabara-radio-kaikan&lang=zh`](https://geohu.com/anime?mode=pilgrimage&place=akihabara-radio-kaikan&lang=zh) · [`?mode=pilgrimage&route=uji&lang=zh`](https://geohu.com/anime?mode=pilgrimage&route=uji&lang=zh) · [`?mode=pilgrimage&route=shonan&lang=zh`](https://geohu.com/anime?mode=pilgrimage&route=shonan&lang=zh) · [`?mode=pilgrimage&route=gifu-alps&lang=zh`](https://geohu.com/anime?mode=pilgrimage&route=gifu-alps&lang=zh)
-- **分享自定义巡礼行程**：[`?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=宇治一日巡礼&lang=zh`](https://geohu.com/anime?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=%E5%AE%87%E6%B2%BB%E4%B8%80%E6%97%A5%E5%B7%A1%E7%A4%BC&lang=zh)
-- **史诗专题与大师行迹**：[`?story=tv-revolution&lang=zh`](https://geohu.com/anime?story=tv-revolution&lang=zh) · [`?story=1995-new-wave&ch=1&lang=zh`](https://geohu.com/anime?story=1995-new-wave&ch=1&lang=zh) · [`?creator=miyazaki&lang=zh`](https://geohu.com/anime?creator=miyazaki&lang=zh) · [`?creator=shinkai&lang=zh`](https://geohu.com/anime?creator=shinkai&lang=zh) · [`?creator=anno&lang=zh`](https://geohu.com/anime?creator=anno&lang=zh)
-- **目录、护照与三语切换**：[`?catalog=1&lang=zh`](https://geohu.com/anime?catalog=1&lang=zh) · [`?passport=places&lang=zh`](https://geohu.com/anime?passport=places&lang=zh) · [`?lang=zh`](https://geohu.com/anime?lang=zh) · [`?lang=ja`](https://geohu.com/anime?lang=ja) · [`?lang=en`](https://geohu.com/anime?lang=en)
+- **特定年份或作品档案**：[`/anime/zh?year=1995`](https://geohu.com/anime/zh?year=1995) · [`/anime/zh/years/1995`](https://geohu.com/anime/zh/years/1995) · [`/anime/zh/works/yourname`](https://geohu.com/anime/zh/works/yourname) · [`/anime/zh?work=atom`](https://geohu.com/anime/zh?work=atom) · [`/anime/zh?work=frieren`](https://geohu.com/anime/zh?work=frieren)
+- **圣地坐标、精选路线与城市页**：[`/anime/zh?mode=pilgrimage&place=uji-bridge`](https://geohu.com/anime/zh?mode=pilgrimage&place=uji-bridge) · [`/anime/zh/routes/uji-riverside-short`](https://geohu.com/anime/zh/routes/uji-riverside-short) · [`/anime/zh/cities/uji`](https://geohu.com/anime/zh/cities/uji) · [`/anime/zh?mode=pilgrimage&route=shonan`](https://geohu.com/anime/zh?mode=pilgrimage&route=shonan) · [`/anime/zh?mode=pilgrimage&route=gifu-alps`](https://geohu.com/anime/zh?mode=pilgrimage&route=gifu-alps)
+- **分享自定义巡礼行程**：[`/anime/zh?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=宇治一日巡礼`](https://geohu.com/anime/zh?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=%E5%AE%87%E6%B2%BB%E4%B8%80%E6%97%A5%E5%B7%A1%E7%A4%BC)
+- **史诗专题与大师行迹**：[`/anime/zh?story=tv-revolution`](https://geohu.com/anime/zh?story=tv-revolution) · [`/anime/zh?story=1995-new-wave&ch=1`](https://geohu.com/anime/zh?story=1995-new-wave&ch=1) · [`/anime/zh?creator=miyazaki`](https://geohu.com/anime/zh?creator=miyazaki) · [`/anime/zh?creator=shinkai`](https://geohu.com/anime/zh?creator=shinkai) · [`/anime/zh?creator=anno`](https://geohu.com/anime/zh?creator=anno)
+- **目录、护照与三语路径**：[`/anime/zh?catalog=1`](https://geohu.com/anime/zh?catalog=1) · [`/anime/zh?passport=places`](https://geohu.com/anime/zh?passport=places) · [`/anime/zh`](https://geohu.com/anime/zh) · [`/anime/ja`](https://geohu.com/anime/ja) · [`/anime/en`](https://geohu.com/anime/en)
 
-| 参数 | 说明 |
+| 路径 / 参数 | 说明 |
 | :--- | :--- |
-| `lang` | 界面语言：`zh`（中文）、`ja`（日语）、`en`（英语） |
+| `/anime/{zh\|ja\|en}` | 统一路径前缀语言（`zh` / `ja` / `en`）；旧版 `?lang=` 链接自动 308 永久重定向 |
 | `mode` | 主工作区模式：`history`（编年史）或 `pilgrimage`（圣地巡礼） |
 | `year` / `event` | 跳转时间轴至指定年份（`1917`–`2026`）或编年事件 ID |
 | `work` | 打开指定作品完整档案（同时兼容核心库与扩展归档包 ID） |

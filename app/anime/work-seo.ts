@@ -41,7 +41,7 @@ export function getAtlasSiteBaseUrl(): string {
   return "https://geohu.com";
 }
 
-type ServerCatalogCache = {
+export type ServerCatalogCache = {
   allWorks: ChronicleWork[];
   workById: Map<string, ChronicleWork>;
   eventsByWork: Map<string, ChronicleEvent[]>;
@@ -53,7 +53,7 @@ type ServerCatalogCache = {
 
 let serverCache: ServerCatalogCache | null = null;
 
-function loadServerCatalog(): ServerCatalogCache {
+export function loadServerCatalog(): ServerCatalogCache {
   if (serverCache) return serverCache;
 
   const curatedWorkIds = new Set(curatedWorks.map((w) => w.id));
@@ -425,13 +425,13 @@ export function buildWorkJsonLd(
         "@type": "ListItem",
         position: 1,
         name: locale === "zh" ? "动漫志" : locale === "ja" ? "アニメ誌" : "Anime Atlas",
-        item: `${baseUrl}/anime?lang=${locale}`,
+        item: `${baseUrl}/anime/${locale}`,
       },
       {
         "@type": "ListItem",
         position: 2,
-        name: locale === "zh" ? era.zh : locale === "ja" ? era.ja : era.en,
-        item: `${baseUrl}/anime?year=${year}&lang=${locale}`,
+        name: `${year} · ${locale === "zh" ? era.zh : locale === "ja" ? era.ja : era.en}`,
+        item: `${baseUrl}/anime/${locale}/years/${year}`,
       },
       {
         "@type": "ListItem",

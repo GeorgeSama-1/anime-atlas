@@ -24,6 +24,7 @@ export type AtlasShareParams = ParsedAtlasUrl & {
 };
 
 const MANAGED_KEYS = [
+  "lang",
   "mode",
   "work",
   "place",
@@ -52,6 +53,45 @@ export function normalizeUrlLocale(
   if (lower === "ja" || lower.startsWith("ja-")) return "ja";
   if (lower === "en" || lower.startsWith("en-")) return "en";
   return undefined;
+}
+
+export function extractLocaleFromPathname(pathname: string): AtlasLocale | undefined {
+  const match = pathname.match(/^\/anime\/(zh|ja|en)(?:\/|$)/i);
+  return match?.[1] ? normalizeUrlLocale(match[1]) : undefined;
+}
+
+/**
+ * Builds a unified path-prefixed Atlas URL (`/anime/{lang}` or `/anime/{lang}/{subpath}`).
+ */
+export function buildAtlasLocalePath(locale: AtlasLocale, subpath?: string): string {
+  const trimmed = subpath?.replace(/^\/+/, "");
+  return trimmed ? `/anime/${locale}/${trimmed}` : `/anime/${locale}`;
+}
+
+/**
+ * Converts a legacy `?lang=ja&...` request into its canonical `/anime/ja?...` path
+ * while preserving every other deep-link query parameter intact.
+ */
+export function buildLegacyLangRedirectPath(
+  raw: RawSearchParams | undefined,
+  locale: AtlasLocale,
+): string {
+  const params = new URLSearchParams();
+  if (raw) {
+    for (const [key, val] of Object.entries(raw)) {
+      if (key.toLowerCase() === "lang") continue;
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          if (typeof item === "string" && item.length > 0) params.append(key, item);
+        }
+      } else if (typeof val === "string" && val.length > 0) {
+        params.set(key, val);
+      }
+    }
+  }
+  const qs = params.toString();
+  const base = buildAtlasLocalePath(locale);
+  return qs ? `${base}?${qs}` : base;
 }
 
 export function parseAtlasSearchParams(raw?: RawSearchParams): ParsedAtlasUrl {
@@ -142,18 +182,26 @@ export function parseAtlasUrl(search: string): ParsedAtlasUrl {
   return out;
 }
 
+/**
+ * Builds a canonical share URL using the unified `/anime/{lang}` path-prefix scheme
+ * (zero `?lang=` query params).
+ */
 export function buildAtlasShareUrl(
   baseHref: string,
   state: AtlasShareParams,
   locale?: AtlasLocale,
 ): string {
   const url = new URL(baseHref);
+  const existingPathLocale = extractLocaleFromPathname(url.pathname);
+  const existingQueryLocale = normalizeUrlLocale(url.searchParams.get("lang"));
+
   for (const key of MANAGED_KEYS) {
     url.searchParams.delete(key);
   }
-  const lang = state.lang ?? locale;
+
+  const lang = state.lang ?? locale ?? existingPathLocale ?? existingQueryLocale;
   if (lang) {
-    url.searchParams.set("lang", lang);
+    url.pathname = buildAtlasLocalePath(lang);
   }
 
   if (state.trip && state.trip.length > 0) {
@@ -223,12 +271,10 @@ export function syncAtlasUrl(state: ParsedAtlasUrl): void {
   if (typeof window === "undefined") return;
   try {
     const current = new URL(window.location.href);
-    const keepLang = current.searchParams.get("lang");
-    const nextHref = buildAtlasShareUrl(
-      current.toString(),
-      state,
-      keepLang === "zh" || keepLang === "ja" || keepLang === "en" ? keepLang : undefined,
-    );
+    const keepLang =
+      extractLocaleFromPathname(current.pathname) ??
+      normalizeUrlLocale(current.searchParams.get("lang"));
+    const nextHref = buildAtlasShareUrl(current.toString(), state, keepLang);
     if (nextHref !== current.toString()) {
       window.history.replaceState(null, "", nextHref);
     }

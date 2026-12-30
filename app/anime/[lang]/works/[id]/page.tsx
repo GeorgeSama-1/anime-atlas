@@ -23,6 +23,7 @@ import {
   getWorkSeoRecord,
   parseSeoLocale,
 } from "../../../work-seo";
+import { SeoPageLangSync } from "../../../seo-lang-sync";
 import { WorkSeoActions } from "../../../work-seo-actions";
 import styles from "../../../work-seo.module.css";
 
@@ -135,6 +136,7 @@ export default async function WorkSeoPage({
 
   return (
     <div className={styles.page} lang={locale === "zh" ? "zh-CN" : locale}>
+      <SeoPageLangSync locale={locale} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -142,11 +144,11 @@ export default async function WorkSeoPage({
       <article className={styles.wrap}>
         <nav className={styles.topbar} aria-label={t("导航", "ナビゲーション", "Breadcrumb")}>
           <div className={styles.breadcrumbs}>
-            <Link href={`/anime?lang=${locale}`}>
+            <Link href={`/anime/${locale}`}>
               {t("动漫志", "アニメ誌", "Anime Atlas")}
             </Link>
             <span>/</span>
-            <Link href={`/anime?year=${year}&lang=${locale}`}>
+            <Link href={`/anime/${locale}/years/${year}`}>
               {year} · {locale === "zh" ? era.zh : locale === "ja" ? era.ja : era.en}
             </Link>
             <span>/</span>
@@ -241,8 +243,8 @@ export default async function WorkSeoPage({
               <Link
                 href={
                   places.length > 0
-                    ? `/anime?mode=pilgrimage&work=${encodedId}&lang=${locale}`
-                    : `/anime?work=${encodedId}&lang=${locale}`
+                    ? `/anime/${locale}?mode=pilgrimage&work=${encodedId}`
+                    : `/anime/${locale}?work=${encodedId}`
                 }
                 className={styles.primaryCta}
               >
@@ -327,7 +329,7 @@ export default async function WorkSeoPage({
                     {locale === "zh" ? pl.detailZh : locale === "ja" ? pl.detailJa : pl.detailEn}
                   </p>
                   <div className={styles.placeCardLinks}>
-                    <Link href={`/anime?mode=pilgrimage&place=${encodeURIComponent(pl.id)}&lang=${locale}`}>
+                    <Link href={`/anime/${locale}?mode=pilgrimage&place=${encodeURIComponent(pl.id)}`}>
                       {t("在地图定位 →", "地図で見る →", "Locate on map →")}
                     </Link>
                     <a
@@ -353,8 +355,8 @@ export default async function WorkSeoPage({
                   <span>
                     <strong>{tr[locale]}</strong> · {tr.tierLabel[locale]}
                   </span>
-                  <Link href={`/anime?mode=pilgrimage&route=${encodeURIComponent(tr.id)}&lang=${locale}`}>
-                    {t("打开路线 →", "ルートを開く →", "Open route →")}
+                  <Link href={`/anime/${locale}/routes/${encodeURIComponent(tr.id)}`}>
+                    {t("路线详情 →", "ルート詳細 →", "Route guide →")}
                   </Link>
                 </li>
               ))}
@@ -364,8 +366,8 @@ export default async function WorkSeoPage({
                     <strong>{rt[locale]}</strong> · {ROUTE_CATEGORY_LABELS[rt.category][locale]} ·{" "}
                     {locale === "zh" ? rt.distanceZh : locale === "ja" ? rt.distanceJa : rt.distanceEn}
                   </span>
-                  <Link href={`/anime?mode=pilgrimage&route=${encodeURIComponent(rt.id)}&lang=${locale}`}>
-                    {t("打开路线 →", "ルートを開く →", "Open route →")}
+                  <Link href={`/anime/${locale}/routes/${encodeURIComponent(rt.id)}`}>
+                    {t("路线详情 →", "ルート詳細 →", "Route guide →")}
                   </Link>
                 </li>
               ))}

@@ -434,3 +434,206 @@
   background: var(--wash);
   color: var(--muted);
 }
+
+.heroCompact {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+@media (max-width: 680px) {
+  .heroCompact {
+    padding: 16px;
+  }
+}
+
+.yearSealBox {
+  width: 100%;
+  max-width: 200px;
+  min-height: 170px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.yearNumber {
+  font: 700 42px/1 var(--section-serif, Georgia, serif);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.yearSub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.statRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.statChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.callout {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.photoStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.photoCard {
+  margin: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  display: flex;
+  flex-direction: column;
+}
+
+.photoCard img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+}
+
+.photoCard figcaption {
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.photoCard figcaption small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.photoCard figcaption a {
+  color: var(--red);
+  text-decoration: none;
+}
+
+.stopList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stopCard {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+}
+
+.stopNum {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fffaf0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.stopBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stopBody h3 {
+  margin: 0;
+  font: 700 15px/1.35 var(--section-serif, Georgia, serif);
+}
+
+.stopBody p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.yearNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.yearPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.yearPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.yearPill:hover {
+  border-color: var(--red);
+  color: var(--red);
+}

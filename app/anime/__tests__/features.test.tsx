@@ -86,13 +86,14 @@ beforeEach(() => {
 });
 
 describe("Optimization #1: URL Deep Linking & Share State", () => {
-  it("builds and parses deep links for work, place, route, story, creator, catalog, and shared trips", () => {
+  it("builds and parses unified /anime/{lang} deep links for work, place, route, story, creator, catalog, and shared trips", () => {
     const placeUrl = buildAtlasShareUrl(
       "https://geohu.com/anime",
       { mode: "pilgrimage", place: "uji-bridge" },
       "ja",
     );
-    expect(placeUrl).toContain("lang=ja");
+    expect(placeUrl).toContain("https://geohu.com/anime/ja?");
+    expect(placeUrl).not.toContain("lang=");
     expect(placeUrl).toContain("mode=pilgrimage");
     expect(placeUrl).toContain("place=uji-bridge");
     expect(parseAtlasUrl(new URL(placeUrl).search)).toEqual({
@@ -101,11 +102,13 @@ describe("Optimization #1: URL Deep Linking & Share State", () => {
     });
 
     const routeUrl = buildAtlasShareUrl(
-      "https://geohu.com/anime?work=old",
+      "https://geohu.com/anime/zh?work=old",
       { route: "uji", place: "kumiko-bench" },
       "en",
     );
+    expect(routeUrl).toContain("https://geohu.com/anime/en?");
     expect(routeUrl).not.toContain("work=old");
+    expect(routeUrl).not.toContain("lang=");
     expect(parseAtlasUrl(new URL(routeUrl).search)).toEqual({
       mode: "pilgrimage",
       route: "uji",

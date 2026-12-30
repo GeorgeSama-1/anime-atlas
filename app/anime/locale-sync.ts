@@ -19,13 +19,23 @@ export function normalizeAtlasLocale(
   return null;
 }
 
+export function readPathAtlasLocale(pathname?: string): AtlasLocale | null {
+  const path =
+    pathname ?? (typeof window !== "undefined" ? window.location.pathname : "");
+  if (!path) return null;
+  const match = path.match(/^\/anime\/(zh|ja|en)(?:\/|$)/i);
+  if (!match?.[1]) return null;
+  return normalizeAtlasLocale(match[1]);
+}
+
 function detectJapaneseBrowserLocale(): AtlasLocale | null {
   if (typeof navigator === "undefined") return null;
-  const candidates = Array.isArray(navigator.languages) && navigator.languages.length > 0
-    ? navigator.languages
-    : navigator.language
-      ? [navigator.language]
-      : [];
+  const candidates =
+    Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : navigator.language
+        ? [navigator.language]
+        : [];
   const primary = candidates[0]?.toLowerCase() ?? "";
   if (primary === "ja" || primary.startsWith("ja-")) return "ja";
   return null;
@@ -37,10 +47,18 @@ export function readUrlAtlasLocale(): AtlasLocale | null {
   return normalizeAtlasLocale(params.get("lang"));
 }
 
+/**
+ * Reads an explicitly encoded URL language: path prefix `/anime/{lang}` takes
+ * precedence over legacy `?lang=` query params.
+ */
+export function readExplicitUrlAtlasLocale(): AtlasLocale | null {
+  return readPathAtlasLocale() ?? readUrlAtlasLocale();
+}
+
 export function readAtlasLocaleSnapshot(): AtlasLocale | null {
   if (typeof window === "undefined") return null;
-  const qLang = readUrlAtlasLocale();
-  if (qLang) return qLang;
+  const explicit = readExplicitUrlAtlasLocale();
+  if (explicit) return explicit;
   try {
     const saved = normalizeAtlasLocale(window.localStorage.getItem(ATLAS_LANG_KEY));
     if (saved) return saved;
@@ -78,6 +96,20 @@ export function subscribeAtlasLocale(callback: () => void): () => void {
   };
 }
 
+export function rewritePathnameWithAtlasLocale(
+  pathname: string,
+  next: AtlasLocale,
+): string {
+  const localizedMatch = pathname.match(/^\/anime\/(?:zh|ja|en)(\/.*)?$/i);
+  if (localizedMatch) {
+    return `/anime/${next}${localizedMatch[1] ?? ""}`;
+  }
+  if (pathname === "/anime" || pathname === "/anime/") {
+    return `/anime/${next}`;
+  }
+  return `/anime/${next}`;
+}
+
 export function writeAtlasLocale(next: AtlasLocale): void {
   memoryAtlasLocale = next;
   if (typeof window !== "undefined") {
@@ -86,10 +118,21 @@ export function writeAtlasLocale(next: AtlasLocale): void {
     } catch {
       // ignore storage write errors
     }
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("lang")) {
-      url.searchParams.set("lang", next);
-      window.history.replaceState(null, "", url.toString());
+    try {
+      const url = new URL(window.location.href);
+      const hasPathLocale = readPathAtlasLocale(url.pathname) !== null;
+      const hasQueryLang = url.searchParams.has("lang");
+      const isAnimeBase = url.pathname === "/anime" || url.pathname === "/anime/";
+      if (hasPathLocale || hasQueryLang || isAnimeBase) {
+        url.pathname = rewritePathnameWithAtlasLocale(url.pathname, next);
+        url.searchParams.delete("lang");
+        const nextHref = url.toString();
+        if (nextHref !== window.location.href) {
+          window.history.replaceState(null, "", nextHref);
+        }
+      }
+    } catch {
+      // ignore history API errors in restricted environments
     }
     window.dispatchEvent(new CustomEvent(ATLAS_LANG_EVENT, { detail: { locale: next } }));
   }

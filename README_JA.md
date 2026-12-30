@@ -8,10 +8,10 @@
 
 <p><strong>1917 年から 2026 年までの日本アニメ・漫画百年編年史と全国 47 都道府県の聖地巡礼インタラクティブ地図 — 年表をなぞり、世界各国の評価を比較し、47 都道府県制覇手帳を塗りつぶして GPX/KML ルートを書き出せます。</strong></p>
 
-<p><a href="https://geohu.com/anime?lang=ja"><strong>ライブデモを体験（日本語 UI）→ geohu.com/anime</strong></a></p>
+<p><a href="https://geohu.com/anime/ja"><strong>ライブデモを体験（日本語 UI）→ geohu.com/anime/ja</strong></a></p>
 
 <p>
-  <a href="https://geohu.com/anime?lang=ja"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="ライブデモ" /></a>
+  <a href="https://geohu.com/anime/ja"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="ライブデモ" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="MIT ライセンス" /></a>
   <img src="https://img.shields.io/badge/Next.js-16-111111" alt="Next.js 16" />
   <img src="https://img.shields.io/badge/React-19-149eca" alt="React 19" />
@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 | 鎌倉 | スラムダンク | `kamakura-slumdunk-coastal` |
 | 藤沢・江の島 | 青春ブタ野郎 | `aobuta-fujisawa-short`, `aobuta-enoshima-halfday` |
 
-須賀神社の男坂から四谷ショートコースを開く · `/anime?lang=ja&mode=pilgrimage&route=tokyo-yotsuya-short&place=shinjuku`
+須賀神社の男坂から四谷ショートコースを開く · `/anime/ja?mode=pilgrimage&route=tokyo-yotsuya-short&place=shinjuku`
 
 スマートフォンでは詳細を半分または全画面で表示できます。**次へ案内** を押すと Google マップで経路を確認できます。所要時間は現地での目安です。出発地までの移動と帰路は別途見込み、開館時間や運行状況をご確認ください。
 
@@ -74,10 +74,10 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **「今日は何の日」＆同年放送フィルター**：サイドバー上部の**「今日は何の日」**から、今日初放送・公開された名作へワンクリックで移動。**「同年放送」**ボタンで同じ年に展開された作品を一覧できます。
 - **タイムライン拡大・制作会社絞り込み・音声読み上げ**：タイムライン両端のハンドルで任意の年代を拡大でき、制作会社バッジ（虫プロ、東映アニメーション、京都アニメーション、スタジオジブリ等）から作品群を一括絞り込み可能。ブラウザー音声読み上げ、季節の演出エフェクト、ライト / `.dark` ダークテーマ切替にも対応しています。
 
-> [ライブで試す：1963 年 昭和 38 年 · 『鉄腕アトム』と虫プロダクション →](https://geohu.com/anime?year=1963&lang=ja) · [1995 年 平成 7 年 · 世紀末ニューウェーブ →](https://geohu.com/anime?year=1995&lang=ja)
+> [ライブで試す：1963 年 昭和 38 年 · 『鉄腕アトム』と虫プロダクション →](https://geohu.com/anime/ja?year=1963) · [1995 年 平成 7 年 · 世紀末ニューウェーブ →](https://geohu.com/anime/ja?year=1995)
 
 <p>
-  <a href="https://geohu.com/anime?lang=ja">
+  <a href="https://geohu.com/anime/ja">
     <img src="assets/preview-hero-en.jpg" alt="アニメ誌（Anime Atlas）— 1917–2026 日本アニメ百年編年史・全国聖地巡礼マップ・多サイト評価比較" width="100%" />
   </a>
 </p>
@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **充実のスポット詳細 & 実景写真 708 枚**：各ピンをクリックすると、実景考証・制作取材記録・アクセス・所要時間目安・ベストシーズン・立ち寄りスポット・周辺聖地までの直線距離に加え、**Wikimedia Commons** の高画質実景ギャラリー（187 カ所・計 708 枚）を拡大表示できます。
 - **街歩き・鉄道広域・制作史の厳選 30 ルート**：宇治市内のローカル街区タイルを収録した**宇治川散策ルート（『響け！ユーフォニアム』）**をはじめ、**鎌倉・湘南江ノ電ルート**、**岐阜・飛騨高山・白川郷**、**東京・新宿＆下北沢ルート**、**北海道北境路**、地方アニメスタジオ縦断ルートまで全 30 本を収録（全ルート GPX/KML 書き出し対応）。
 
-> [ライブで試す：宇治川散策ルート（『響け！ユーフォニアム』全 4 地点）→](https://geohu.com/anime?mode=pilgrimage&route=uji&lang=ja) · [鎌倉高校前 1 号踏切（『スラムダンク』）→](https://geohu.com/anime?mode=pilgrimage&place=kamakura-kokomae-crossing&lang=ja)
+> [ライブで試す：宇治川散策ルート（『響け！ユーフォニアム』全 4 地点）→](https://geohu.com/anime/ja?mode=pilgrimage&route=uji) · [鎌倉高校前 1 号踏切（『スラムダンク』）→](https://geohu.com/anime/ja?mode=pilgrimage&place=kamakura-kokomae-crossing)
 
 ![聖地巡礼モード · 宇治川散策ルートと実景ガイド](assets/preview-pilgrimage-uji.jpg)
 
@@ -98,7 +98,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **視聴スタンプ帳・シェアカード生成・JSON バックアップ**：作品に**「視聴済」「見たい」**を記録し、時代別スタンプ達成度や最多視聴スタジオを集計。HTML5 Canvas で三言語・ライト/ダーク対応の **`1200×675` PNG シェアカード**をローカル生成でき、**JSON バックアップの書き出し・統合/上書き読み込み**にも対応（アカウント登録不要）。
 - **カスタム行程プランナー & オフライン出力**：549 カ所から自由に「マイ行程」へ追加したり、厳選 30 ルートを複製してカスタマイズ可能。**「距離順に最適化」**（最近傍法 + 2-opt 改善）で移動距離を自動短縮し、メイン地図でのルートプレビュー、`?trip=...` による URL 共有、さらに **GPX 1.1（`.gpx`）**・**KML 2.2（`.kml`、Google マイマップ / Organic Maps 対応）**・**Google マップ複数地点経路案内**へ出力できます。
 
-> [ライブで試す：聖地巡礼手帳を開く →](https://geohu.com/anime?passport=places&lang=ja) · [宇治カスタム行程の共有リンクを開く →](https://geohu.com/anime?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&lang=ja)
+> [ライブで試す：聖地巡礼手帳を開く →](https://geohu.com/anime/ja?passport=places) · [宇治カスタム行程の共有リンクを開く →](https://geohu.com/anime/ja?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri)
 
 ![聖地巡礼手帳 · 日本 47 都道府県制覇マップと地方別達成率](assets/preview-passport.jpg)
 
@@ -108,7 +108,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **巨匠軌跡（10 人の監督・スタジオの創作地理）**：**宮崎駿・手塚治虫・庵野秀明・新海誠・京都アニメーション・高畑勲・今敏・押井守・富野由悠季・細田守**のスタジオ遍歴とロケハン地を弧線で可視化。
 - **地図クイズ（全 12 問の聖地ピン留めチャレンジ）**：地名を隠した白地図にヒントからピンを落とし（箱根・宇治・飛騨古川・鎌倉・屋久島・秋葉原・仙台・帯広・大洗・秩父・本栖湖・下北沢）、Haversine 距離で採点して*「アニメ太史令・聖地宗師」*などの称号を獲得できます。
 
-> ライブで試す：[1995 年・世紀末ニューウェーブ →](https://geohu.com/anime?story=1995-new-wave&lang=ja) · [宮崎駿の創作軌跡 →](https://geohu.com/anime?creator=miyazaki&lang=ja) · [京都アニメーション巡礼史 →](https://geohu.com/anime?creator=kyoani&lang=ja)
+> ライブで試す：[1995 年・世紀末ニューウェーブ →](https://geohu.com/anime/ja?story=1995-new-wave) · [宮崎駿の創作軌跡 →](https://geohu.com/anime/ja?creator=miyazaki) · [京都アニメーション巡礼史 →](https://geohu.com/anime/ja?creator=kyoani)
 
 ### 5. 多軸作品目録・百年推移グラフ & 複数サイト評価比較
 
@@ -116,7 +116,7 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 - **百年作品数・ジャンル推移グラフ（1917–2026）**：「作品館 → 絞り込みと並べ替え」の 12 年代棒グラフを開き、ジャンル絞り込みと組み合わせてロボット・ファンタジー・日常などの潮流変化を俯瞰。各年代バーのクリックで即座に絞り込めます。
 - **総合コンセンサス & 東アジア vs 海外評価差ランキング**：**形式・ジャンル・放送季節・原作区分・年代・視聴状態**の複合フィルターに加え、**「複数サイト高評価」**・**「東アジア高評価（Douban/Bangumi > IMDb）」**・**「海外高評価（IMDb > 東アジア）」**のワンクリックランキングと比較バッジを備えています。
 
-> [ライブで試す：作品目録と百年推移グラフを開く →](https://geohu.com/anime?catalog=1&lang=ja)
+> [ライブで試す：作品目録と百年推移グラフを開く →](https://geohu.com/anime/ja?catalog=1)
 
 ![墨色ダークテーマ · 作品目録の複数サイト高評価ランキングと百年推移グラフ](assets/preview-catalog-dark.jpg)
 
@@ -139,15 +139,15 @@ https://github.com/user-attachments/assets/a1d99ca3-7ee6-4a73-8cce-17b3a952bf04
 
 上部ツールバーや各作品・聖地・ルート画面の**共有ボタン**で現在ビューの URL をそのままコピーできます。
 
-- **年代や作品詳細へ直行**：[`?year=1995&lang=ja`](https://geohu.com/anime?year=1995&lang=ja) · [`?work=atom&lang=ja`](https://geohu.com/anime?work=atom&lang=ja) · [`?work=ghibli-chihiro&lang=ja`](https://geohu.com/anime?work=ghibli-chihiro&lang=ja) · [`?work=yourname&lang=ja`](https://geohu.com/anime?work=yourname&lang=ja) · [`?work=frieren&lang=ja`](https://geohu.com/anime?work=frieren&lang=ja)
-- **聖地スポット・厳選ルート**：[`?mode=pilgrimage&place=uji-bridge&lang=ja`](https://geohu.com/anime?mode=pilgrimage&place=uji-bridge&lang=ja) · [`?mode=pilgrimage&place=akihabara-radio-kaikan&lang=ja`](https://geohu.com/anime?mode=pilgrimage&place=akihabara-radio-kaikan&lang=ja) · [`?mode=pilgrimage&route=uji&lang=ja`](https://geohu.com/anime?mode=pilgrimage&route=uji&lang=ja) · [`?mode=pilgrimage&route=shonan&lang=ja`](https://geohu.com/anime?mode=pilgrimage&route=shonan&lang=ja) · [`?mode=pilgrimage&route=gifu-alps&lang=ja`](https://geohu.com/anime?mode=pilgrimage&route=gifu-alps&lang=ja)
-- **カスタム行程の共有**：[`?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=宇治散策&lang=ja`](https://geohu.com/anime?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=%E5%AE%87%E6%B2%BB%E6%95%A3%E7%AD%96&lang=ja)
-- **歴史特集・巨匠軌跡**：[`?story=tv-revolution&lang=ja`](https://geohu.com/anime?story=tv-revolution&lang=ja) · [`?story=1995-new-wave&ch=1&lang=ja`](https://geohu.com/anime?story=1995-new-wave&ch=1&lang=ja) · [`?creator=miyazaki&lang=ja`](https://geohu.com/anime?creator=miyazaki&lang=ja) · [`?creator=shinkai&lang=ja`](https://geohu.com/anime?creator=shinkai&lang=ja) · [`?creator=anno&lang=ja`](https://geohu.com/anime?creator=anno&lang=ja)
-- **目録・巡礼手帳・言語切替**：[`?catalog=1&lang=ja`](https://geohu.com/anime?catalog=1&lang=ja) · [`?passport=places&lang=ja`](https://geohu.com/anime?passport=places&lang=ja) · [`?lang=ja`](https://geohu.com/anime?lang=ja) · [`?lang=zh`](https://geohu.com/anime?lang=zh) · [`?lang=en`](https://geohu.com/anime?lang=en)
+- **年代・作品詳細へ直行**：[`/anime/ja?year=1995`](https://geohu.com/anime/ja?year=1995) · [`/anime/ja/years/1995`](https://geohu.com/anime/ja/years/1995) · [`/anime/ja/works/yourname`](https://geohu.com/anime/ja/works/yourname) · [`/anime/ja?work=atom`](https://geohu.com/anime/ja?work=atom) · [`/anime/ja?work=frieren`](https://geohu.com/anime/ja?work=frieren)
+- **聖地スポット・ルート・都市別マップ**：[`/anime/ja?mode=pilgrimage&place=uji-bridge`](https://geohu.com/anime/ja?mode=pilgrimage&place=uji-bridge) · [`/anime/ja/routes/uji-riverside-short`](https://geohu.com/anime/ja/routes/uji-riverside-short) · [`/anime/ja/cities/uji`](https://geohu.com/anime/ja/cities/uji) · [`/anime/ja?mode=pilgrimage&route=shonan`](https://geohu.com/anime/ja?mode=pilgrimage&route=shonan) · [`/anime/ja?mode=pilgrimage&route=gifu-alps`](https://geohu.com/anime/ja?mode=pilgrimage&route=gifu-alps)
+- **カスタム行程の共有**：[`/anime/ja?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=宇治散策`](https://geohu.com/anime/ja?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=%E5%AE%87%E6%B2%BB%E6%95%A3%E7%AD%96)
+- **歴史特集・巨匠軌跡**：[`/anime/ja?story=tv-revolution`](https://geohu.com/anime/ja?story=tv-revolution) · [`/anime/ja?story=1995-new-wave&ch=1`](https://geohu.com/anime/ja?story=1995-new-wave&ch=1) · [`/anime/ja?creator=miyazaki`](https://geohu.com/anime/ja?creator=miyazaki) · [`/anime/ja?creator=shinkai`](https://geohu.com/anime/ja?creator=shinkai) · [`/anime/ja?creator=anno`](https://geohu.com/anime/ja?creator=anno)
+- **目録・巡礼手帳・言語パス**：[`/anime/ja?catalog=1`](https://geohu.com/anime/ja?catalog=1) · [`/anime/ja?passport=places`](https://geohu.com/anime/ja?passport=places) · [`/anime/ja`](https://geohu.com/anime/ja) · [`/anime/zh`](https://geohu.com/anime/zh) · [`/anime/en`](https://geohu.com/anime/en)
 
-| パラメーター | 説明 |
+| パス / パラメーター | 説明 |
 | :--- | :--- |
-| `lang` | 表示言語：`zh`（中国語）、`ja`（日本語）、`en`（英語） |
+| `/anime/{zh\|ja\|en}` | 統一言語パスプレフィックス（`zh` / `ja` / `en`）。旧 `?lang=` URL は自動的に HTTP 308 恒久リダイレクトされます |
 | `mode` | ワークスペース切替：`history`（年表）または `pilgrimage`（聖地巡礼） |
 | `year` / `event` | 指定年（`1917`–`2026`）または出来事 ID へジャンプ |
 | `work` | 作品アーカイブ詳細を開く（コア・拡張パック両対応） |

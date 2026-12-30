@@ -8,10 +8,10 @@
 
 <p><strong>An interactive chronology of Japanese animation &amp; manga (1917–2026) and real-world pilgrimage atlas across all 47 prefectures of Japan — scrub through a century of anime history, compare global ratings, stamp your 47-prefecture passport, and export custom GPX/KML trips.</strong></p>
 
-<p><a href="https://geohu.com/anime?lang=en"><strong>Explore Live Demo (English UI) → geohu.com/anime</strong></a></p>
+<p><a href="https://geohu.com/anime/en"><strong>Explore Live Demo (English UI) → geohu.com/anime/en</strong></a></p>
 
 <p>
-  <a href="https://geohu.com/anime?lang=en"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="Live Demo" /></a>
+  <a href="https://geohu.com/anime/en"><img src="https://img.shields.io/badge/Live%20Demo-geohu.com%2Fanime-b5452f" alt="Live Demo" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c89132.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Next.js-16-111111" alt="Next.js 16" />
   <img src="https://img.shields.io/badge/React-19-149eca" alt="React 19" />
@@ -61,7 +61,7 @@ Open **Pilgrimage → Plan a pilgrimage**, or search for a title, city, or stop.
 | Kamakura | Slam Dunk | `kamakura-slumdunk-coastal` |
 | Fujisawa & Enoshima | Rascal Does Not Dream | `aobuta-fujisawa-short`, `aobuta-enoshima-halfday` |
 
-Open the Yotsuya walk at the Suga Shrine steps · `/anime?lang=en&mode=pilgrimage&route=tokyo-yotsuya-short&place=shinjuku`
+Open the Yotsuya walk at the Suga Shrine steps · `/anime/en?mode=pilgrimage&route=tokyo-yotsuya-short&place=shinjuku`
 
 The mobile panel opens to half or full height. Use **Navigate next** to get directions in Google Maps. Times exclude the journey to the start and the return trip. Check venue hours, trains, and local conditions before leaving.
 
@@ -74,10 +74,10 @@ Walking segments in Tokyo, Hida and Kamakura use [OSRM](https://routing.openstre
 - **On This Day & Concurrent Airing**: Expand the **On This Day** strip in the Chronicle sidebar to jump straight to classic anime that premiered on today's date, or toggle **Airing** to inspect everything broadcasting in the same year.
 - **Zoomable Timeline, Studio Filtering & Read Aloud**: Drag timeline edge handles to isolate any year range, click any studio pill (e.g. *Mushi Production*, *Toei Animation*, *Kyoto Animation*, *Studio Ghibli*) to filter its filmography, toggle browser speech-synthesis narration, and switch between **Paper Parchment Light**, **Midnight Ink Dark**, and ambient seasonal FX.
 
-> [Try It Live: 1963 · Birth of TV Anime & Astro Boy (Mushi Production) →](https://geohu.com/anime?year=1963&lang=en) · [1995 · Neon Genesis Evangelion Turning Point →](https://geohu.com/anime?year=1995&lang=en)
+> [Try It Live: 1963 · Birth of TV Anime & Astro Boy (Mushi Production) →](https://geohu.com/anime/en?year=1963) · [1995 · Neon Genesis Evangelion Turning Point →](https://geohu.com/anime/en?year=1995)
 
 <p>
-  <a href="https://geohu.com/anime?lang=en">
+  <a href="https://geohu.com/anime/en">
     <img src="assets/preview-hero-en.jpg" alt="Anime Atlas — Interactive Century Chronicle (1917–2026), Japanese Era Map, Multi-Platform Ratings & On This Day" width="100%" />
   </a>
 </p>
@@ -88,7 +88,7 @@ Walking segments in Tokyo, Hida and Kamakura use [OSRM](https://routing.openstre
 - **Rich Location Dossiers & 708 Real Photos**: Open any pin to inspect scene-to-reality notes, production & scouting history, access transit, suggested visit duration, best season, numbered camera check-in spots, nearby locations with geodesic distance, and a fullscreen **Wikimedia Commons** photo lightbox (708 photos across 187 locations).
 - **30 Walking, Rail & Studio History Routes**: Step through curated routes across Japan—including **Uji River Walk (*Sound! Euphonium*)** with cached high-resolution local street tiles, **Kamakura & Shonan Enoden Coast**, **Gifu Hida & Shirakawa-go**, **Tokyo Shinkai Lights & Shimokitazawa Rock**, **Hokkaido North Trail**, and nationwide studio-history corridors.
 
-> [Try It Live: Uji River Walk (*Sound! Euphonium*, 4 stops with local street tiles) →](https://geohu.com/anime?mode=pilgrimage&route=uji&lang=en) · [Kamakura-Kokomae Crossing (*Slam Dunk*) →](https://geohu.com/anime?mode=pilgrimage&place=kamakura-kokomae-crossing&lang=en)
+> [Try It Live: Uji River Walk (*Sound! Euphonium*, 4 stops with local street tiles) →](https://geohu.com/anime/en?mode=pilgrimage&route=uji) · [Kamakura-Kokomae Crossing (*Slam Dunk*) →](https://geohu.com/anime/en?mode=pilgrimage&place=kamakura-kokomae-crossing)
 
 ![Pilgrimage Mode · Uji River Walk with Local Street Tiles and Stop Highlights](assets/preview-pilgrimage-uji.jpg)
 
@@ -98,7 +98,7 @@ Walking segments in Tokyo, Hida and Kamakura use [OSRM](https://routing.openstre
 - **Watching Archive, Canvas Share Card & JSON Backup**: Mark anime as **Watched** or **Plan to Watch** to track era stamps, average scores, and top watched studios. Generate a `1200×675` **PNG Passport Share Card** locally via HTML5 Canvas (adapting to your active language and Light/Dark theme), and export/import full **JSON backups** (merge or replace) with zero cloud account required.
 - **Custom Trip Planner & Offline Export**: Add any of the 549 places—or clone one of the 30 curated routes—into **My Trip**. Reorder stops manually or click **Optimize Order** (Nearest Neighbor + 2-opt TSP refinement) to shorten travel distance, preview your custom route live on the main map, share it via `?trip=...`, and export standard **GPX 1.1 (`.gpx`)**, **KML 2.2 (`.kml` for Google My Maps / Organic Maps)**, or multi-waypoint **Google Maps** directions.
 
-> [Try It Live: Open Pilgrimage Passport →](https://geohu.com/anime?passport=places&lang=en) · [Preview a Shared Uji Custom Trip →](https://geohu.com/anime?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&lang=en)
+> [Try It Live: Open Pilgrimage Passport →](https://geohu.com/anime/en?passport=places) · [Preview a Shared Uji Custom Trip →](https://geohu.com/anime/en?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri)
 
 ![Pilgrimage Passport · 47-Prefecture Japan Conquest Map & Region Progress](assets/preview-passport.jpg)
 
@@ -108,7 +108,7 @@ Walking segments in Tokyo, Hida and Kamakura use [OSRM](https://routing.openstre
 - **10 Master Creator Trajectories (`Masters`)**: Trace career geographies across studios and scouting destinations for **Hayao Miyazaki**, **Osamu Tezuka**, **Hideaki Anno**, **Makoto Shinkai**, **Kyoto Animation**, **Isao Takahata**, **Satoshi Kon**, **Mamoru Oshii**, **Yoshiyuki Tomino**, and **Mamoru Hosoda**.
 - **12-Round Anime Geo-Quiz (`Quiz`)**: Drop a pin on the blind Japan map from anime stage clues (Hakone, Uji, Hida-Furukawa, Kamakura, Yakushima, Akihabara, Sendai, Obihiro, Oarai, Chichibu, Lake Motosu, Shimokitazawa), get scored by Haversine geodesic distance, and earn ranks up to *Grand Anime Cartographer*.
 
-> Try It Live: [1995 Auteur New Wave →](https://geohu.com/anime?story=1995-new-wave&lang=en) · [Hayao Miyazaki's Journey →](https://geohu.com/anime?creator=miyazaki&lang=en) · [Kyoto Animation Atlas →](https://geohu.com/anime?creator=kyoani&lang=en)
+> Try It Live: [1995 Auteur New Wave →](https://geohu.com/anime/en?story=1995-new-wave) · [Hayao Miyazaki's Journey →](https://geohu.com/anime/en?creator=miyazaki) · [Kyoto Animation Atlas →](https://geohu.com/anime/en?creator=kyoani)
 
 ### 5. Multi-Dimensional Catalog, Century Trends & Cross-Platform Ratings
 
@@ -116,7 +116,7 @@ Walking segments in Tokyo, Hida and Kamakura use [OSRM](https://routing.openstre
 - **Interactive Century Output & Genre Trend Chart (1917–2026)**: Expand the 12-decade bar chart under **Library → Filter & sort** to inspect output volume and top genres per decade; combine with the **Genre** filter to trace the rise of Mecha, Fantasy, or Slice of Life, and click any decade bar to filter immediately.
 - **Multi-Platform Consensus & East-vs-West Rankings**: Filter across **Format**, **Genre**, **Season**, **Source Material**, **Decade**, and personal **Watched / Plan** status—or switch to one-click presets: **Multi-Platform Consensus**, **East > West** (higher on Douban/Bangumi than IMDb), and **West > East** (higher on IMDb/AniList than East Asia).
 
-> [Try It Live: Open Multi-Dimensional Catalog & Century Trends →](https://geohu.com/anime?catalog=1&lang=en)
+> [Try It Live: Open Multi-Dimensional Catalog & Century Trends →](https://geohu.com/anime/en?catalog=1)
 
 ![Midnight Ink Dark Mode · Multi-Platform Consensus Catalog & Century Trend Chart](assets/preview-catalog-dark.jpg)
 
@@ -139,15 +139,15 @@ Walking segments in Tokyo, Hida and Kamakura use [OSRM](https://routing.openstre
 
 Click the **Share** button in the header (or inside any Work, Place, Route, or Custom Trip view) to copy a canonical URL, or construct links directly:
 
-- **Specific year or title dossier**: [`?year=1995&lang=en`](https://geohu.com/anime?year=1995&lang=en) · [`?work=atom&lang=en`](https://geohu.com/anime?work=atom&lang=en) · [`?work=ghibli-chihiro&lang=en`](https://geohu.com/anime?work=ghibli-chihiro&lang=en) · [`?work=yourname&lang=en`](https://geohu.com/anime?work=yourname&lang=en) · [`?work=frieren&lang=en`](https://geohu.com/anime?work=frieren&lang=en)
-- **Pilgrimage spot or curated route**: [`?mode=pilgrimage&place=uji-bridge&lang=en`](https://geohu.com/anime?mode=pilgrimage&place=uji-bridge&lang=en) · [`?mode=pilgrimage&place=akihabara-radio-kaikan&lang=en`](https://geohu.com/anime?mode=pilgrimage&place=akihabara-radio-kaikan&lang=en) · [`?mode=pilgrimage&route=uji&lang=en`](https://geohu.com/anime?mode=pilgrimage&route=uji&lang=en) · [`?mode=pilgrimage&route=shonan&lang=en`](https://geohu.com/anime?mode=pilgrimage&route=shonan&lang=en) · [`?mode=pilgrimage&route=gifu-alps&lang=en`](https://geohu.com/anime?mode=pilgrimage&route=gifu-alps&lang=en)
-- **Share a custom multi-stop trip**: [`?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=Uji+Day+Trip&lang=en`](https://geohu.com/anime?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=Uji+Day+Trip&lang=en)
-- **Story chronicles & master creators**: [`?story=tv-revolution&lang=en`](https://geohu.com/anime?story=tv-revolution&lang=en) · [`?story=1995-new-wave&ch=1&lang=en`](https://geohu.com/anime?story=1995-new-wave&ch=1&lang=en) · [`?creator=miyazaki&lang=en`](https://geohu.com/anime?creator=miyazaki&lang=en) · [`?creator=shinkai&lang=en`](https://geohu.com/anime?creator=shinkai&lang=en) · [`?creator=anno&lang=en`](https://geohu.com/anime?creator=anno&lang=en)
-- **Catalog, Passport & UI language**: [`?catalog=1&lang=en`](https://geohu.com/anime?catalog=1&lang=en) · [`?passport=places&lang=en`](https://geohu.com/anime?passport=places&lang=en) · [`?lang=zh`](https://geohu.com/anime?lang=zh) · [`?lang=ja`](https://geohu.com/anime?lang=ja) · [`?lang=en`](https://geohu.com/anime?lang=en)
+- **Specific year or title dossier**: [`/anime/en?year=1995`](https://geohu.com/anime/en?year=1995) · [`/anime/en/years/1995`](https://geohu.com/anime/en/years/1995) · [`/anime/en/works/yourname`](https://geohu.com/anime/en/works/yourname) · [`/anime/en?work=atom`](https://geohu.com/anime/en?work=atom) · [`/anime/en?work=frieren`](https://geohu.com/anime/en?work=frieren)
+- **Pilgrimage spot, route, or city guide**: [`/anime/en?mode=pilgrimage&place=uji-bridge`](https://geohu.com/anime/en?mode=pilgrimage&place=uji-bridge) · [`/anime/en/routes/uji-riverside-short`](https://geohu.com/anime/en/routes/uji-riverside-short) · [`/anime/en/cities/uji`](https://geohu.com/anime/en/cities/uji) · [`/anime/en?mode=pilgrimage&route=shonan`](https://geohu.com/anime/en?mode=pilgrimage&route=shonan) · [`/anime/en?mode=pilgrimage&route=gifu-alps`](https://geohu.com/anime/en?mode=pilgrimage&route=gifu-alps)
+- **Share a custom multi-stop trip**: [`/anime/en?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=Uji+Day+Trip`](https://geohu.com/anime/en?mode=pilgrimage&trip=keihan-uji,uji-bridge,kumiko-bench,asagiri&tripName=Uji+Day+Trip)
+- **Story chronicles & master creators**: [`/anime/en?story=tv-revolution`](https://geohu.com/anime/en?story=tv-revolution) · [`/anime/en?story=1995-new-wave&ch=1`](https://geohu.com/anime/en?story=1995-new-wave&ch=1) · [`/anime/en?creator=miyazaki`](https://geohu.com/anime/en?creator=miyazaki) · [`/anime/en?creator=shinkai`](https://geohu.com/anime/en?creator=shinkai) · [`/anime/en?creator=anno`](https://geohu.com/anime/en?creator=anno)
+- **Catalog, Passport & language paths**: [`/anime/en?catalog=1`](https://geohu.com/anime/en?catalog=1) · [`/anime/en?passport=places`](https://geohu.com/anime/en?passport=places) · [`/anime/zh`](https://geohu.com/anime/zh) · [`/anime/ja`](https://geohu.com/anime/ja) · [`/anime/en`](https://geohu.com/anime/en)
 
-| Parameter | Description |
+| Path / Parameter | Description |
 | :--- | :--- |
-| `lang` | UI language: `zh` (Chinese), `ja` (Japanese), or `en` (English) |
+| `/anime/{zh\|ja\|en}` | Canonical UI language path prefix (`zh`, `ja`, `en`); legacy `?lang=` URLs permanently redirect (HTTP 308) |
 | `mode` | Main workspace mode: `history` (Chronicle) or `pilgrimage` (Pilgrimage Map) |
 | `year` / `event` | Jump timeline to a specific year (`1917`–`2026`) or exact chronicle event ID |
 | `work` | Open a title's full archival dossier (supports both core and archive pack IDs) |
